@@ -1,0 +1,6 @@
+{
+  "name": "Bảo Hân Hotel — Website & Visual CMS",
+  "description": "Website khách sạn Bảo Hân Hotel tích hợp hệ thống quản trị nội dung và thư viện media trực quan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

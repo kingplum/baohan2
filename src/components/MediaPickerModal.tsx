@@ -1,0 +1,275 @@
+import { Check, Link2, Search, Upload, X } from 'lucide-react';
+import { ChangeEvent, useRef, useState } from 'react';
+import { MediaCategory, MediaItem } from '../types/cms';
+import { compressImageFile } from '../utils/storage';
+import { ResilientImage } from './ResilientImage';
+
+interface MediaPickerModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  mediaLibrary: MediaItem[];
+  selectedMediaId?: string;
+  onSelect: (mediaId: string) => void;
+  onAddMedia: (item: MediaItem) => void;
+  title?: string;
+}
+
+const CATEGORY_LABELS: Record<'all' | MediaCategory, string> = {
+  all: 'Tất cả',
+  architecture: 'Kiến trúc & Sảnh',
+  rooms: 'Phòng nghỉ',
+  dining_spa: 'Ẩm thực & Spa',
+  other: 'Khác',
+};
+
+export function MediaPickerModal({
+  isOpen,
+  onClose,
+  mediaLibrary,
+  selectedMediaId,
+  onSelect,
+  onAddMedia,
+  title = 'Chọn hình ảnh từ Thư viện Media',
+}: MediaPickerModalProps) {
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState<'all' | MediaCategory>('all');
+  const [urlInput, setUrlInput] = useState('');
+  const [urlTitle, setUrlTitle] = useState('');
+  const [showUrlForm, setShowUrlForm] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  if (!isOpen) return null;
+
+  const filtered = mediaLibrary.filter((item) => {
+    const matchCat = category === 'all' || item.category === category;
+    const q = search.trim().toLowerCase();
+    const matchSearch =
+      !q || item.title.toLowerCase().includes(q) || item.alt.toLowerCase().includes(q);
+    return matchCat && matchSearch;
+  });
+
+  const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setUploading(true);
+    try {
+      const compressed = await compressImageFile(file);
+      const newMedia: MediaItem = {
+        id: `media-${Date.now()}`,
+        title: file.name.replace(/\.[^/.]+$/, ''),
+        url: compressed.dataUrl,
+        alt: file.name.replace(/\.[^/.]+$/, ''),
+        category: 'other',
+        width: compressed.width,
+        height: compressed.height,
+        sizeLabel: compressed.sizeLabel,
+        createdAt: new Date().toISOString().slice(0, 10),
+      };
+      onAddMedia(newMedia);
+      onSelect(newMedia.id);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Tải ảnh lên thất bại.');
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleAddUrl = () => {
+    const cleanUrl = urlInput.trim();
+    if (!cleanUrl || (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://') && !cleanUrl.startsWith('/'))) {
+      setError('Vui lòng nhập đường dẫn hình ảnh hợp lệ (https://... hoặc /...).');
+      return;
+    }
+    const newMedia: MediaItem = {
+      id: `media-${Date.now()}`,
+      title: urlTitle.trim() || 'Ảnh liên kết ngoài',
+      url: cleanUrl,
+      alt: urlTitle.trim() || 'Hình ảnh Bảo Hân Hotel',
+      category: 'other',
+      sizeLabel: 'URL ngoài',
+      createdAt: new Date().toISOString().slice(0, 10),
+    };
+    onAddMedia(newMedia);
+    onSelect(newMedia.id);
+    setUrlInput('');
+    setUrlTitle('');
+    setShowUrlForm(false);
+    onClose();
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className="w-full max-w-4xl max-h-[88vh] bg-white border border-neutral-200 rounded-xl shadow-2xl flex flex-col overflow-hidden">
+        <div className="px-6 py-4 border-b border-neutral-200 flex items-center justify-between gap-4">
+          <div>
+            <h3 className="text-base font-semibold text-neutral-900">{title}</h3>
+            <p className="text-xs text-neutral-500 mt-0.5">
+              Chọn ảnh có sẵn, tải ảnh từ máy tính hoặc thêm liên kết ảnh mới
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Đóng thư viện"
+            className="w-9 h-9 rounded-lg border border-neutral-200 flex items-center justify-center text-neutral-600 hover:bg-neutral-50"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Toolbar */}
+        <div className="px-6 py-3 bg-neutral-50 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Tìm tên ảnh..."
+                className="pl-8 pr-3 py-1.5 text-xs bg-white border border-neutral-200 rounded-lg focus:outline-none focus:border-neutral-400 w-44"
+              />
+            </div>
+
+            <div className="flex items-center gap-1 bg-neutral-200/70 p-0.5 rounded-lg">
+              {(Object.keys(CATEGORY_LABELS) as Array<'all' | MediaCategory>).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategory(cat)}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                    category === cat
+                      ? 'bg-white text-neutral-900 shadow-sm'
+                      : 'text-neutral-600 hover:text-neutral-900'
+                  }`}
+                >
+                  {CATEGORY_LABELS[cat]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleFileUpload}
+              className="hidden"
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-neutral-900 text-white rounded-lg hover:bg-neutral-800 transition-colors whitespace-nowrap"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {uploading ? 'Đang xử lý...' : 'Tải ảnh từ máy'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowUrlForm((v) => !v)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white border border-neutral-200 text-neutral-700 rounded-lg hover:bg-neutral-50 transition-colors whitespace-nowrap"
+            >
+              <Link2 className="w-3.5 h-3.5" />
+              Thêm bằng URL
+            </button>
+          </div>
+        </div>
+
+        {showUrlForm && (
+          <div className="px-6 py-3 bg-[#FAF9F6] border-b border-neutral-200 flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={urlTitle}
+              onChange={(e) => setUrlTitle(e.target.value)}
+              placeholder="Tên mô tả ảnh"
+              className="px-3 py-1.5 text-xs bg-white border border-neutral-200 rounded-lg w-48 focus:outline-none focus:border-neutral-400"
+            />
+            <input
+              type="url"
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+              placeholder="https://example.com/hotel-photo.jpg"
+              className="flex-1 min-w-[220px] px-3 py-1.5 text-xs bg-white border border-neutral-200 rounded-lg focus:outline-none focus:border-neutral-400"
+            />
+            <button
+              type="button"
+              onClick={handleAddUrl}
+              className="px-3.5 py-1.5 text-xs font-medium bg-[#7A5C32] text-white rounded-lg hover:bg-[#644A26] whitespace-nowrap"
+            >
+              Lưu & Chọn ảnh
+            </button>
+          </div>
+        )}
+
+        {error && (
+          <div className="mx-6 mt-3 px-3 py-2 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg">
+            {error}
+          </div>
+        )}
+
+        {/* Media Grid */}
+        <div className="flex-1 overflow-y-auto p-6">
+          {filtered.length === 0 ? (
+            <div className="py-14 text-center text-sm text-neutral-500">
+              Không tìm thấy hình ảnh phù hợp. Hãy thử từ khoá khác hoặc tải ảnh mới lên.
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+              {filtered.map((item) => {
+                const isSelected = item.id === selectedMediaId;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      onSelect(item.id);
+                      onClose();
+                    }}
+                    className={`group text-left rounded-lg border overflow-hidden transition-all ${
+                      isSelected
+                        ? 'border-[#7A5C32] ring-2 ring-[#7A5C32]/30'
+                        : 'border-neutral-200 hover:border-neutral-400'
+                    }`}
+                  >
+                    <div className="relative aspect-[4/3] bg-neutral-100 overflow-hidden">
+                      <ResilientImage
+                        src={item.url}
+                        alt={item.alt}
+                        fallbackTitle={item.title}
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                      />
+                      {isSelected && (
+                        <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#7A5C32] text-white flex items-center justify-center shadow">
+                          <Check className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                    </div>
+                    <div className="p-2.5 bg-white">
+                      <p className="text-xs font-medium text-neutral-900 truncate">{item.title}</p>
+                      <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums truncate">
+                        {item.width && item.height ? `${item.width}×${item.height} · ` : ''}
+                        {item.sizeLabel}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

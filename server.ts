@@ -1,0 +1,561 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import {
+  createBooking,
+  deleteBooking,
+  getAdminPasscodeHash,
+  getAdminPasscodeUpdatedAt,
+  getAdminProfile,
+  getPublicCms,
+  listBookings,
+  resetCmsDocument,
+  saveAdminPasscodeHashOnce,
+  saveAdminProfile,
+  saveCmsDocument,
+  updateAdminPasscodeHash,
+  updateBookingStatus,
+} from './server/db.ts';
+import type { AdminProfile, BookingStatus, HotelCMSState } from './src/types/cms.ts';
+
+const PORT = Number(process.env.PORT) || 3000;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
+const SESSION_SECRET =
+  process.env.SESSION_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
+const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+
+function getEnvPasscode(): string {
+  return process.env.ADMIN_PASSCODE?.trim() || '';
+}
+
+function hashPasscodeScrypt(passcode: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(passcode, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+function verifyPasscodeScrypt(passcode: string, stored: string): boolean {
+  const parts = stored.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  const derived = crypto.scryptSync(passcode, salt, 64);
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(derived, expectedBuf);
+}
+
+function verifyConstantTimeString(input: string, expected: string): boolean {
+  const digestA = crypto.createHash('sha256').update(input).digest();
+  const digestB = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(digestA, digestB);
+}
+
+function signSessionToken(): string {
+  const payload = Buffer.from(
+    JSON.stringify({ role: 'admin', exp: Date.now() + SESSION_TTL_MS }),
+    'utf8'
+  ).toString('base64url');
+  const signature = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function verifySessionToken(token: string): boolean {
+  const dotIdx = token.indexOf('.');
+  if (dotIdx <= 0) return false;
+  const payload = token.slice(0, dotIdx);
+  const sig = token.slice(dotIdx + 1);
+  if (!payload || !sig) return false;
+
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sig, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length) return false;
+  if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return false;
+
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      role?: string;
+      exp?: number;
+    };
+    return decoded.role === 'admin' && typeof decoded.exp === 'number' && decoded.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function extractBearerToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  const token = header.slice('Bearer '.length).trim();
+  return token || null;
+}
+
+function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  const token = extractBearerToken(req);
+  if (!token || !verifySessionToken(token)) {
+    res.status(401).json({ error: 'Phiên quản trị không hợp lệ hoặc đã hết hạn.' });
+    return;
+  }
+  next();
+}
+
+async function startServer(): Promise<void> {
+  const app = express();
+  const httpServer = http.createServer(app);
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '15mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true });
+  });
+
+  // Short-lived cache for search indexing flag so /robots.txt & X-Robots-Tag stay fast and always fresh
+  let indexingCache: { allow: boolean; expiresAt: number } | null = null;
+  const INDEXING_CACHE_TTL_MS = 5000;
+
+  async function isSearchIndexingAllowed(): Promise<boolean> {
+    const now = Date.now();
+    if (indexingCache && now < indexingCache.expiresAt) {
+      return indexingCache.allow;
+    }
+    try {
+      const cms = await getPublicCms();
+      const allow = Boolean(cms.settings?.allowSearchIndexing);
+      indexingCache = { allow, expiresAt: now + INDEXING_CACHE_TTL_MS };
+      return allow;
+    } catch {
+      return false;
+    }
+  }
+
+  function invalidateIndexingCache(nextAllow?: boolean): void {
+    if (typeof nextAllow === 'boolean') {
+      indexingCache = { allow: nextAllow, expiresAt: Date.now() + INDEXING_CACHE_TTL_MS };
+    } else {
+      indexingCache = null;
+    }
+  }
+
+  // Dynamic robots.txt controlled directly from Admin CMS settings
+  app.get('/robots.txt', async (_req, res) => {
+    const allow = await isSearchIndexingAllowed();
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    if (!allow) {
+      res.send('User-agent: *\nDisallow: /\n');
+      return;
+    }
+    res.send('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n');
+  });
+
+  // Apply X-Robots-Tag HTTP header across all non-API routes (always noindex on /admin)
+  app.use(async (req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path === '/robots.txt') {
+      next();
+      return;
+    }
+    const isAdminPath = req.path === '/admin' || req.path.startsWith('/admin/');
+    if (isAdminPath) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      next();
+      return;
+    }
+    const allow = await isSearchIndexingAllowed();
+    res.setHeader('X-Robots-Tag', allow ? 'index, follow' : 'noindex, nofollow, noarchive');
+    next();
+  });
+
+  // Public CMS content (never includes customer booking PII)
+  app.get('/api/cms', async (_req, res) => {
+    try {
+      const cms = await getPublicCms();
+      res.json(cms);
+    } catch (err) {
+      console.error('GET /api/cms failed:', err);
+      res.status(500).json({ error: 'Không thể tải dữ liệu nội dung khách sạn.' });
+    }
+  });
+
+  // Admin auth status
+  app.get('/api/auth/status', async (req, res) => {
+    try {
+      const token = extractBearerToken(req);
+      const authenticated = Boolean(token && verifySessionToken(token));
+      const envPasscode = getEnvPasscode();
+      if (envPasscode) {
+        res.json({ authenticated, needsSetup: false, usesEnvPasscode: true });
+        return;
+      }
+      const existingHash = await getAdminPasscodeHash();
+      res.json({
+        authenticated,
+        needsSetup: !existingHash,
+        usesEnvPasscode: false,
+      });
+    } catch (err) {
+      console.error('GET /api/auth/status failed:', err);
+      res.status(500).json({ error: 'Không thể kiểm tra trạng thái xác thực.' });
+    }
+  });
+
+  // First-run admin setup (only allowed when ADMIN_PASSCODE env is unset and no passcode claimed yet)
+  app.post('/api/auth/setup', async (req, res) => {
+    try {
+      if (getEnvPasscode()) {
+        res.status(403).json({
+          error: 'Hệ thống đã cấu hình ADMIN_PASSCODE trên máy chủ, không thể thiết lập lại tại đây.',
+        });
+        return;
+      }
+      const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+      if (passcode.length < 6) {
+        res.status(400).json({ error: 'Mật khẩu quản trị phải có tối thiểu 6 ký tự.' });
+        return;
+      }
+      const hash = hashPasscodeScrypt(passcode);
+      const created = await saveAdminPasscodeHashOnce(hash);
+      if (!created) {
+        res.status(409).json({
+          error: 'Mật khẩu quản trị đã được thiết lập trước đó. Vui lòng đăng nhập.',
+        });
+        return;
+      }
+      res.status(201).json({ token: signSessionToken() });
+    } catch (err) {
+      console.error('POST /api/auth/setup failed:', err);
+      res.status(500).json({ error: 'Không thể lưu mật khẩu quản trị.' });
+    }
+  });
+
+  // Admin login
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
+      if (!passcode) {
+        res.status(400).json({ error: 'Vui lòng nhập mật khẩu quản trị.' });
+        return;
+      }
+
+      const envPasscode = getEnvPasscode();
+      if (envPasscode) {
+        if (!verifyConstantTimeString(passcode, envPasscode)) {
+          res.status(401).json({ error: 'Mật khẩu quản trị chưa chính xác.' });
+          return;
+        }
+        res.json({ token: signSessionToken() });
+        return;
+      }
+
+      const storedHash = await getAdminPasscodeHash();
+      if (!storedHash) {
+        res.status(409).json({ error: 'Chưa thiết lập mật khẩu quản trị lần đầu.' });
+        return;
+      }
+
+      if (!verifyPasscodeScrypt(passcode, storedHash)) {
+        res.status(401).json({ error: 'Mật khẩu quản trị chưa chính xác.' });
+        return;
+      }
+
+      res.json({ token: signSessionToken() });
+    } catch (err) {
+      console.error('POST /api/auth/login failed:', err);
+      res.status(500).json({ error: 'Không thể xác thực mật khẩu quản trị.' });
+    }
+  });
+
+  // Protected Admin Profile
+  app.get('/api/admin/profile', requireAdmin, async (_req, res) => {
+    try {
+      const [profile, passwordUpdatedAt] = await Promise.all([
+        getAdminProfile(),
+        getAdminPasscodeUpdatedAt(),
+      ]);
+      res.json({
+        profile,
+        usesEnvPasscode: Boolean(getEnvPasscode()),
+        passwordUpdatedAt,
+      });
+    } catch (err) {
+      console.error('GET /api/admin/profile failed:', err);
+      res.status(500).json({ error: 'Không thể tải thông tin hồ sơ quản trị viên.' });
+    }
+  });
+
+  app.put('/api/admin/profile', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as Partial<AdminProfile>;
+      const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+      const roleTitle = typeof body.roleTitle === 'string' ? body.roleTitle.trim() : '';
+      const email = typeof body.email === 'string' ? body.email.trim() : '';
+      const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+      const avatarUrl = typeof body.avatarUrl === 'string' ? body.avatarUrl.trim() : '';
+      const bio = typeof body.bio === 'string' ? body.bio.trim() : '';
+
+      if (!fullName) {
+        res.status(400).json({ error: 'Vui lòng nhập họ và tên quản trị viên.' });
+        return;
+      }
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        res.status(400).json({ error: 'Địa chỉ email chưa đúng định dạng.' });
+        return;
+      }
+      if (
+        avatarUrl &&
+        !avatarUrl.startsWith('https://') &&
+        !avatarUrl.startsWith('http://') &&
+        !avatarUrl.startsWith('/') &&
+        !avatarUrl.startsWith('data:image/')
+      ) {
+        res.status(400).json({ error: 'Đường dẫn ảnh đại diện không hợp lệ.' });
+        return;
+      }
+
+      const profile = await saveAdminProfile({
+        fullName,
+        roleTitle,
+        email,
+        phone,
+        avatarUrl,
+        bio,
+      });
+      res.json({ profile });
+    } catch (err) {
+      console.error('PUT /api/admin/profile failed:', err);
+      res.status(500).json({ error: 'Không thể lưu hồ sơ quản trị viên.' });
+    }
+  });
+
+  // Protected Admin Password Change
+  app.put('/api/admin/password', requireAdmin, async (req, res) => {
+    try {
+      if (getEnvPasscode()) {
+        res.status(403).json({
+          error:
+            'Mật khẩu quản trị đang được khóa bởi biến môi trường ADMIN_PASSCODE trên máy chủ (.env). Hãy xóa hoặc sửa biến này trong .env để đổi mật khẩu tại đây.',
+        });
+        return;
+      }
+
+      const currentPassword =
+        typeof req.body?.currentPassword === 'string' ? req.body.currentPassword.trim() : '';
+      const newPassword =
+        typeof req.body?.newPassword === 'string' ? req.body.newPassword.trim() : '';
+
+      if (!currentPassword) {
+        res.status(400).json({ error: 'Vui lòng nhập mật khẩu hiện tại.' });
+        return;
+      }
+      if (newPassword.length < 6 || newPassword.length > 128) {
+        res.status(400).json({ error: 'Mật khẩu mới phải từ 6 đến 128 ký tự.' });
+        return;
+      }
+
+      const storedHash = await getAdminPasscodeHash();
+      if (!storedHash || !verifyPasscodeScrypt(currentPassword, storedHash)) {
+        res.status(401).json({ error: 'Mật khẩu hiện tại chưa chính xác.' });
+        return;
+      }
+
+      const nextHash = hashPasscodeScrypt(newPassword);
+      const passwordUpdatedAt = await updateAdminPasscodeHash(nextHash);
+      res.json({
+        ok: true,
+        token: signSessionToken(),
+        passwordUpdatedAt,
+      });
+    } catch (err) {
+      console.error('PUT /api/admin/password failed:', err);
+      res.status(500).json({ error: 'Không thể cập nhật mật khẩu quản trị.' });
+    }
+  });
+
+  // Protected CMS save
+  app.put('/api/cms', requireAdmin, async (req, res) => {
+    try {
+      const body = req.body as Partial<HotelCMSState> | undefined;
+      if (!body || typeof body !== 'object' || !body.hero || !Array.isArray(body.rooms)) {
+        res.status(400).json({ error: 'Dữ liệu CMS không hợp lệ.' });
+        return;
+      }
+      const saved = await saveCmsDocument(body);
+      invalidateIndexingCache(Boolean(saved.settings?.allowSearchIndexing));
+      res.json(saved);
+    } catch (err) {
+      console.error('PUT /api/cms failed:', err);
+      res.status(500).json({ error: 'Không thể lưu dữ liệu vào cơ sở dữ liệu.' });
+    }
+  });
+
+  // Protected CMS reset to defaults
+  app.post('/api/cms/reset', requireAdmin, async (_req, res) => {
+    try {
+      const resetState = await resetCmsDocument();
+      invalidateIndexingCache(Boolean(resetState.settings?.allowSearchIndexing));
+      res.json(resetState);
+    } catch (err) {
+      console.error('POST /api/cms/reset failed:', err);
+      res.status(500).json({ error: 'Không thể khôi phục dữ liệu mặc định.' });
+    }
+  });
+
+  // Public guest booking inquiry submission
+  app.post('/api/bookings', async (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const guestName = typeof body.guestName === 'string' ? body.guestName.trim() : '';
+      const email = typeof body.email === 'string' ? body.email.trim() : '';
+      const phone = typeof body.phone === 'string' ? body.phone.trim() : '';
+      const roomId = typeof body.roomId === 'string' ? body.roomId.trim() : '';
+      const roomName = typeof body.roomName === 'string' ? body.roomName.trim() : '';
+      const checkIn = typeof body.checkIn === 'string' ? body.checkIn.trim() : '';
+      const checkOut = typeof body.checkOut === 'string' ? body.checkOut.trim() : '';
+      const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 1000) : '';
+      const guestsNum = Number(body.guests);
+
+      if (!guestName || !phone || !email || !roomId || !roomName || !checkIn || !checkOut) {
+        res.status(400).json({ error: 'Vui lòng điền đầy đủ thông tin đặt phòng.' });
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        res.status(400).json({ error: 'Địa chỉ email chưa đúng định dạng.' });
+        return;
+      }
+      const checkInTime = new Date(checkIn).getTime();
+      const checkOutTime = new Date(checkOut).getTime();
+      if (Number.isNaN(checkInTime) || Number.isNaN(checkOutTime) || checkOutTime <= checkInTime) {
+        res.status(400).json({ error: 'Ngày trả phòng phải sau ngày nhận phòng.' });
+        return;
+      }
+      const guests = Number.isFinite(guestsNum)
+        ? Math.max(1, Math.min(20, Math.round(guestsNum)))
+        : 2;
+
+      const created = await createBooking({
+        guestName: guestName.slice(0, 200),
+        email: email.slice(0, 200),
+        phone: phone.slice(0, 50),
+        roomId: roomId.slice(0, 64),
+        roomName: roomName.slice(0, 200),
+        checkIn: checkIn.slice(0, 32),
+        checkOut: checkOut.slice(0, 32),
+        guests,
+        notes,
+      });
+
+      res.status(201).json(created);
+    } catch (err) {
+      console.error('POST /api/bookings failed:', err);
+      res.status(500).json({ error: 'Không thể gửi yêu cầu đặt phòng lúc này.' });
+    }
+  });
+
+  // Protected booking management
+  app.get('/api/bookings', requireAdmin, async (_req, res) => {
+    try {
+      const bookings = await listBookings();
+      res.json(bookings);
+    } catch (err) {
+      console.error('GET /api/bookings failed:', err);
+      res.status(500).json({ error: 'Không thể tải danh sách đặt phòng.' });
+    }
+  });
+
+  app.patch('/api/bookings/:id', requireAdmin, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const status = String(req.body?.status || '') as BookingStatus;
+      if (!id || !['pending', 'confirmed', 'completed'].includes(status)) {
+        res.status(400).json({ error: 'Trạng thái đặt phòng không hợp lệ.' });
+        return;
+      }
+      const ok = await updateBookingStatus(id, status);
+      if (!ok) {
+        res.status(404).json({ error: 'Không tìm thấy yêu cầu đặt phòng.' });
+        return;
+      }
+      res.json({ ok: true, id, status });
+    } catch (err) {
+      console.error('PATCH /api/bookings/:id failed:', err);
+      res.status(500).json({ error: 'Không thể cập nhật trạng thái đặt phòng.' });
+    }
+  });
+
+  app.delete('/api/bookings/:id', requireAdmin, async (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      if (!id) {
+        res.status(400).json({ error: 'Thiếu mã đặt phòng.' });
+        return;
+      }
+      const ok = await deleteBooking(id);
+      if (!ok) {
+        res.status(404).json({ error: 'Không tìm thấy yêu cầu đặt phòng.' });
+        return;
+      }
+      res.json({ ok: true, id });
+    } catch (err) {
+      console.error('DELETE /api/bookings/:id failed:', err);
+      res.status(500).json({ error: 'Không thể xóa yêu cầu đặt phòng.' });
+    }
+  });
+
+  // Mount Vite middleware in development, static dist/ in production
+  if (!IS_PRODUCTION) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: {
+        middlewareMode: { server: httpServer },
+        ws: { server: httpServer },
+      },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    const indexHtml = path.join(distDir, 'index.html');
+    // Disable auto-serving index.html from static so "/" also receives dynamic meta robots injection
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', async (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      if (!fs.existsSync(indexHtml)) {
+        res.status(500).send('Build not found. Run npm run build first.');
+        return;
+      }
+      try {
+        const isAdminPath = req.path === '/admin' || req.path.startsWith('/admin/');
+        const allow = !isAdminPath && (await isSearchIndexingAllowed());
+        const robotsValue = allow ? 'index, follow' : 'noindex, nofollow, noarchive';
+        const html = await fs.promises.readFile(indexHtml, 'utf8');
+        const robotsMetaTag = `<meta name="robots" content="${robotsValue}" />`;
+        const injected = html.includes('name="robots"')
+          ? html.replace(/<meta\s+name="robots"[^>]*>/i, robotsMetaTag)
+          : html.replace('</head>', `    ${robotsMetaTag}\n  </head>`);
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.send(injected);
+      } catch {
+        res.sendFile(indexHtml);
+      }
+    });
+  }
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    console.log(`Bao Han Hotel server listening on http://0.0.0.0:${PORT}`);
+  });
+}
+
+void startServer();
