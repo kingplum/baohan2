@@ -107,11 +107,7 @@ pm2 save
 
 Khi có cập nhật code mới sau này, chỉ cần chạy:
 ```bash
-git pull origin main
-npm install --legacy-peer-deps
-npm run build 
-pm2 restart baohan-hotel --update-env
-pm2 save
+git fetch origin main && git reset --hard origin/main && npm run build && pm2 restart baohan-hotel --update-env
 ```
 
 ---
