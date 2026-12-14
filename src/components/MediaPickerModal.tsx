@@ -1,7 +1,14 @@
-import { Check, Link2, Search, Upload, X } from 'lucide-react';
+import { Check, Link2, Search, Sparkles, Upload, X } from 'lucide-react';
 import { ChangeEvent, useRef, useState } from 'react';
 import { MediaCategory, MediaItem } from '../types/cms';
-import { compressImageFile } from '../utils/storage';
+import { uploadMediaFile } from '../utils/api';
+import {
+  blobToDataUrl,
+  createOptimizedCopyFromUrl,
+  MEDIA_QUALITY_PRESETS,
+  MediaQualityPreset,
+  prepareImageForUpload,
+} from '../utils/storage';
 import { ResilientImage } from './ResilientImage';
 
 interface MediaPickerModalProps {
@@ -9,6 +16,7 @@ interface MediaPickerModalProps {
   onClose: () => void;
   mediaLibrary: MediaItem[];
   selectedMediaId?: string;
+  adminToken?: string | null;
   onSelect: (mediaId: string) => void;
   onAddMedia: (item: MediaItem) => void;
   title?: string;
@@ -27,20 +35,26 @@ export function MediaPickerModal({
   onClose,
   mediaLibrary,
   selectedMediaId,
+  adminToken,
   onSelect,
   onAddMedia,
   title = 'Chọn hình ảnh từ Thư viện Media',
 }: MediaPickerModalProps) {
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<'all' | MediaCategory>('all');
+  const [qualityPreset, setQualityPreset] = useState<MediaQualityPreset>('original');
   const [urlInput, setUrlInput] = useState('');
   const [urlTitle, setUrlTitle] = useState('');
   const [showUrlForm, setShowUrlForm] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [processingItemId, setProcessingItemId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
+
+  const activePresetInfo =
+    MEDIA_QUALITY_PRESETS.find((p) => p.id === qualityPreset) ?? MEDIA_QUALITY_PRESETS[0];
 
   const filtered = mediaLibrary.filter((item) => {
     const matchCat = category === 'all' || item.category === category;
@@ -50,22 +64,33 @@ export function MediaPickerModal({
     return matchCat && matchSearch;
   });
 
+  const persistBlobToUrl = async (blob: Blob): Promise<{ url: string; serverSizeLabel?: string }> => {
+    if (adminToken) {
+      const uploaded = await uploadMediaFile(blob, adminToken);
+      return { url: uploaded.url, serverSizeLabel: uploaded.sizeLabel };
+    }
+    const dataUrl = await blobToDataUrl(blob);
+    return { url: dataUrl };
+  };
+
   const handleFileUpload = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setError('');
     setUploading(true);
     try {
-      const compressed = await compressImageFile(file);
+      const prepared = await prepareImageForUpload(file, qualityPreset);
+      const saved = await persistBlobToUrl(prepared.blob);
+      const cleanName = file.name.replace(/\.[^/.]+$/, '');
       const newMedia: MediaItem = {
-        id: `media-${Date.now()}`,
-        title: file.name.replace(/\.[^/.]+$/, ''),
-        url: compressed.dataUrl,
-        alt: file.name.replace(/\.[^/.]+$/, ''),
-        category: 'other',
-        width: compressed.width,
-        height: compressed.height,
-        sizeLabel: compressed.sizeLabel,
+        id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: cleanName,
+        url: saved.url,
+        alt: cleanName,
+        category: category === 'all' ? 'other' : category,
+        width: prepared.width,
+        height: prepared.height,
+        sizeLabel: prepared.sizeLabel,
         createdAt: new Date().toISOString().slice(0, 10),
       };
       onAddMedia(newMedia);
@@ -79,9 +104,59 @@ export function MediaPickerModal({
     }
   };
 
+  const handlePickExisting = async (item: MediaItem) => {
+    if (uploading || processingItemId) return;
+
+    // Default 'original': use exact untouched image immediately
+    if (qualityPreset === 'original') {
+      onSelect(item.id);
+      onClose();
+      return;
+    }
+
+    // When admin explicitly picked a quality preset (e.g. Hero 2K 94%, Full HD 90%, Web 84%),
+    // create an optimized copy without altering the original file in Media Library
+    setError('');
+    setProcessingItemId(item.id);
+    try {
+      const prepared = await createOptimizedCopyFromUrl(item.url, qualityPreset);
+      const saved = await persistBlobToUrl(prepared.blob);
+      const presetCfg =
+        MEDIA_QUALITY_PRESETS.find((p) => p.id === qualityPreset) ?? MEDIA_QUALITY_PRESETS[1];
+      const newMedia: MediaItem = {
+        id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: `${item.title} (${presetCfg.shortLabel})`,
+        url: saved.url,
+        alt: item.alt,
+        category: item.category,
+        width: prepared.width,
+        height: prepared.height,
+        sizeLabel: prepared.sizeLabel,
+        createdAt: new Date().toISOString().slice(0, 10),
+      };
+      onAddMedia(newMedia);
+      onSelect(newMedia.id);
+      onClose();
+    } catch (err) {
+      // If cross-origin external URL cannot be re-encoded on canvas, fall back cleanly to original
+      setError(
+        err instanceof Error
+          ? `${err.message} Đã chọn giữ nguyên ảnh gốc.`
+          : 'Không thể tối ưu ảnh ngoài, giữ nguyên ảnh gốc.'
+      );
+      onSelect(item.id);
+      onClose();
+    } finally {
+      setProcessingItemId(null);
+    }
+  };
+
   const handleAddUrl = () => {
     const cleanUrl = urlInput.trim();
-    if (!cleanUrl || (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://') && !cleanUrl.startsWith('/'))) {
+    if (
+      !cleanUrl ||
+      (!cleanUrl.startsWith('http://') && !cleanUrl.startsWith('https://') && !cleanUrl.startsWith('/'))
+    ) {
       setError('Vui lòng nhập đường dẫn hình ảnh hợp lệ (https://... hoặc /...).');
       return;
     }
@@ -109,12 +184,12 @@ export function MediaPickerModal({
       aria-modal="true"
       aria-label={title}
     >
-      <div className="w-full max-w-4xl max-h-[88vh] bg-white border border-neutral-200 rounded-xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="w-full max-w-4xl max-h-[90vh] bg-white border border-neutral-200 rounded-xl shadow-2xl flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-neutral-200 flex items-center justify-between gap-4">
           <div>
             <h3 className="text-base font-semibold text-neutral-900">{title}</h3>
             <p className="text-xs text-neutral-500 mt-0.5">
-              Chọn ảnh có sẵn, tải ảnh từ máy tính hoặc thêm liên kết ảnh mới
+              Mặc định giữ nguyên 100% độ nét &amp; kích thước gốc, hoặc chọn mức chất lượng phù hợp cho Banner Hero / Phòng nghỉ
             </p>
           </div>
           <button
@@ -125,6 +200,41 @@ export function MediaPickerModal({
           >
             <X className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* Quality Preset Bar */}
+        <div className="px-6 py-3 bg-[#FAF6EE] border-b border-[#E7DAC4] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#4A2E14]">
+              <Sparkles className="w-3.5 h-3.5 text-[#A47B48]" />
+              Chất lượng áp dụng khi tải lên / chọn ảnh:
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {MEDIA_QUALITY_PRESETS.map((preset) => {
+                const active = qualityPreset === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => setQualityPreset(preset.id)}
+                    className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap ${
+                      active
+                        ? 'bg-[#4A2E14] text-white border-[#4A2E14]'
+                        : 'bg-white text-[#583011] border-[#DFC9A8] hover:border-[#A47B48]'
+                    }`}
+                  >
+                    {preset.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <p className="text-[11px] text-[#6E563B]">
+            <span className="font-semibold text-[#4A2E14]">{activePresetInfo.label}:</span>{' '}
+            {activePresetInfo.description}
+            {qualityPreset !== 'original' &&
+              ' (Khi bấm chọn ảnh có sẵn, hệ thống sẽ tạo bản tối ưu riêng và vẫn giữ nguyên file gốc trong thư viện.)'}
+          </p>
         </div>
 
         {/* Toolbar */}
@@ -170,11 +280,11 @@ export function MediaPickerModal({
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-neutral-900 text-white rounded-lg hover:bg-neutral-800 transition-colors whitespace-nowrap"
+              disabled={uploading || Boolean(processingItemId)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-neutral-900 text-white rounded-lg hover:bg-neutral-800 transition-colors whitespace-nowrap disabled:opacity-60"
             >
               <Upload className="w-3.5 h-3.5" />
-              {uploading ? 'Đang xử lý...' : 'Tải ảnh từ máy'}
+              {uploading ? 'Đang tải ảnh lên...' : `Tải ảnh (${activePresetInfo.shortLabel})`}
             </button>
             <button
               type="button"
@@ -229,15 +339,14 @@ export function MediaPickerModal({
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
               {filtered.map((item) => {
                 const isSelected = item.id === selectedMediaId;
+                const isProcessing = processingItemId === item.id;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => {
-                      onSelect(item.id);
-                      onClose();
-                    }}
-                    className={`group text-left rounded-lg border overflow-hidden transition-all ${
+                    disabled={uploading || Boolean(processingItemId)}
+                    onClick={() => void handlePickExisting(item)}
+                    className={`group text-left rounded-lg border overflow-hidden transition-all disabled:opacity-70 ${
                       isSelected
                         ? 'border-[#7A5C32] ring-2 ring-[#7A5C32]/30'
                         : 'border-neutral-200 hover:border-neutral-400'
@@ -254,6 +363,11 @@ export function MediaPickerModal({
                         <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#7A5C32] text-white flex items-center justify-center shadow">
                           <Check className="w-3.5 h-3.5" />
                         </span>
+                      )}
+                      {isProcessing && (
+                        <div className="absolute inset-0 bg-black/55 text-white text-[11px] font-medium flex items-center justify-center px-2 text-center">
+                          Đang tạo bản {activePresetInfo.shortLabel}...
+                        </div>
                       )}
                     </div>
                     <div className="p-2.5 bg-white">

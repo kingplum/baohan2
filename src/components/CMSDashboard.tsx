@@ -43,8 +43,16 @@ import {
   SitePageId,
   ThemePresetId,
 } from '../types/cms';
-import { fetchAdminProfile } from '../utils/api';
-import { compressImageFile, computeMediaUsage, formatVND, resolveMedia } from '../utils/storage';
+import { fetchAdminProfile, uploadMediaFile } from '../utils/api';
+import {
+  blobToDataUrl,
+  computeMediaUsage,
+  formatVND,
+  MEDIA_QUALITY_PRESETS,
+  MediaQualityPreset,
+  prepareImageForUpload,
+  resolveMedia,
+} from '../utils/storage';
 import { AdminProfileTab } from './AdminProfileTab';
 import { ResilientImage } from './ResilientImage';
 
@@ -151,6 +159,7 @@ export function CMSDashboard({
   );
   const [isDragging, setIsDragging] = useState(false);
   const [mediaUploading, setMediaUploading] = useState(false);
+  const [mediaQualityPreset, setMediaQualityPreset] = useState<MediaQualityPreset>('original');
   const [urlAddOpen, setUrlAddOpen] = useState(false);
   const [newUrlTitle, setNewUrlTitle] = useState('');
   const [newUrlVal, setNewUrlVal] = useState('');
@@ -284,21 +293,30 @@ export function CMSDashboard({
     setMediaUploading(true);
     let addedCount = 0;
     let lastId = '';
+    const presetInfo =
+      MEDIA_QUALITY_PRESETS.find((p) => p.id === mediaQualityPreset) ?? MEDIA_QUALITY_PRESETS[0];
     try {
       for (const file of Array.from(files)) {
         if (!file.type.startsWith('image/')) continue;
-        const compressed = await compressImageFile(file);
+        const prepared = await prepareImageForUpload(file, mediaQualityPreset);
+        let finalUrl = '';
+        if (adminToken) {
+          const uploaded = await uploadMediaFile(prepared.blob, adminToken);
+          finalUrl = uploaded.url;
+        } else {
+          finalUrl = await blobToDataUrl(prepared.blob);
+        }
         const newId = `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
         const cleanName = file.name.replace(/\.[^/.]+$/, '');
         const item: MediaItem = {
           id: newId,
           title: cleanName,
-          url: compressed.dataUrl,
+          url: finalUrl,
           alt: cleanName,
           category: mediaCat === 'all' ? 'other' : mediaCat,
-          width: compressed.width,
-          height: compressed.height,
-          sizeLabel: compressed.sizeLabel,
+          width: prepared.width,
+          height: prepared.height,
+          sizeLabel: prepared.sizeLabel,
           createdAt: new Date().toISOString().slice(0, 10),
         };
         onUpdateState((prev) => ({
@@ -309,7 +327,9 @@ export function CMSDashboard({
         addedCount += 1;
       }
       if (lastId) setSelectedMediaId(lastId);
-      if (addedCount > 0) onNotify(`Đã tải lên ${addedCount} hình ảnh vào Thư viện Media.`);
+      if (addedCount > 0) {
+        onNotify(`Đã tải lên ${addedCount} hình ảnh (${presetInfo.label}) vào Thư viện Media.`);
+      }
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Lỗi khi tải ảnh lên.');
     } finally {
@@ -2023,50 +2043,85 @@ export function CMSDashboard({
                 }}
                 onDragLeave={() => setIsDragging(false)}
                 onDrop={handleDropFiles}
-                className={`bg-white border-2 border-dashed rounded-xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4 transition-colors ${
+                className={`bg-white border-2 border-dashed rounded-xl p-5 space-y-4 transition-colors ${
                   isDragging ? 'border-[#A47B48] bg-[#FAF6EE]' : 'border-neutral-200'
                 }`}
               >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-10 h-10 rounded-lg bg-[#FAF6EE] border border-neutral-200 flex items-center justify-center text-[#A47B48] shrink-0">
-                    <Upload className="w-5 h-5" />
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-10 h-10 rounded-lg bg-[#FAF6EE] border border-neutral-200 flex items-center justify-center text-[#A47B48] shrink-0">
+                      <Upload className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-neutral-900">
+                        Kéo thả ảnh thực tế của Khách sạn Bảo Hân vào đây
+                      </p>
+                      <p className="text-xs text-neutral-500 mt-0.5">
+                        Mặc định giữ nguyên 100% độ nét &amp; kích thước gốc, lưu thành tệp ảnh trực tiếp trên máy chủ (tối đa 25MB/ảnh).
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-medium text-neutral-900">
-                      Kéo thả ảnh thực tế của Khách sạn Bảo Hân vào đây
-                    </p>
-                    <p className="text-xs text-neutral-500 mt-0.5">
-                      Tự động tối ưu dung lượng để lưu trữ bền vững và thay thế trực tiếp mọi ảnh trên trang chủ.
-                    </p>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <input
+                      ref={mediaUploadRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(e) => void processMediaFiles(e.target.files)}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => mediaUploadRef.current?.click()}
+                      disabled={mediaUploading}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#4A2E14] text-white rounded-lg hover:bg-[#A47B48] whitespace-nowrap disabled:opacity-60"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      {mediaUploading ? 'Đang tải ảnh lên...' : 'Chọn tệp ảnh'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setUrlAddOpen((v) => !v)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-neutral-200 text-neutral-800 rounded-lg hover:bg-neutral-50 whitespace-nowrap"
+                    >
+                      <Link2 className="w-3.5 h-3.5" />
+                      Thêm URL
+                    </button>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <input
-                    ref={mediaUploadRef}
-                    type="file"
-                    accept="image/*"
-                    multiple
-                    onChange={(e) => void processMediaFiles(e.target.files)}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => mediaUploadRef.current?.click()}
-                    disabled={mediaUploading}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium bg-[#4A2E14] text-white rounded-lg hover:bg-[#A47B48] whitespace-nowrap"
-                  >
-                    <Upload className="w-3.5 h-3.5" />
-                    {mediaUploading ? 'Đang xử lý...' : 'Chọn tệp ảnh'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setUrlAddOpen((v) => !v)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-white border border-neutral-200 text-neutral-800 rounded-lg hover:bg-neutral-50 whitespace-nowrap"
-                  >
-                    <Link2 className="w-3.5 h-3.5" />
-                    Thêm URL
-                  </button>
+                <div className="pt-3 border-t border-neutral-100 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-semibold text-neutral-700 mr-1">
+                      Chất lượng khi tải lên:
+                    </span>
+                    {MEDIA_QUALITY_PRESETS.map((preset) => {
+                      const active = mediaQualityPreset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => setMediaQualityPreset(preset.id)}
+                          className={`px-2.5 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap ${
+                            active
+                              ? 'bg-[#4A2E14] text-white border-[#4A2E14]'
+                              : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:border-[#A47B48]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-neutral-500">
+                    {
+                      (
+                        MEDIA_QUALITY_PRESETS.find((p) => p.id === mediaQualityPreset) ??
+                        MEDIA_QUALITY_PRESETS[0]
+                      ).description
+                    }
+                  </p>
                 </div>
               </div>
 

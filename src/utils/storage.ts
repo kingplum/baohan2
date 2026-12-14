@@ -184,29 +184,121 @@ export function computeMediaUsage(state: HotelCMSState, mediaId: string): string
   return usages;
 }
 
-export async function compressImageFile(
+export type MediaQualityPreset = 'original' | 'hero_uhd' | 'hd_gallery' | 'web_light';
+
+export interface MediaQualityPresetConfig {
+  id: MediaQualityPreset;
+  label: string;
+  shortLabel: string;
+  description: string;
+  maxDimension: number | null;
+  quality: number;
+}
+
+export const MEDIA_QUALITY_PRESETS: MediaQualityPresetConfig[] = [
+  {
+    id: 'original',
+    label: 'Nguyên gốc (100%)',
+    shortLabel: 'Gốc 100%',
+    description: 'Giữ nguyên 100% kích thước pixel, định dạng và độ nét gốc của ảnh tải lên.',
+    maxDimension: null,
+    quality: 1,
+  },
+  {
+    id: 'hero_uhd',
+    label: 'Banner Hero siêu nét (2K · 94%)',
+    shortLabel: 'Hero 2K · 94%',
+    description: 'Tối đa 2560px, chất lượng 94% — sắc nét cho banner toàn màn hình & Retina.',
+    maxDimension: 2560,
+    quality: 0.94,
+  },
+  {
+    id: 'hd_gallery',
+    label: 'Phòng & Thư viện (Full HD · 90%)',
+    shortLabel: 'Full HD · 90%',
+    description: 'Tối đa 1920px, chất lượng 90% — cân bằng độ nét cao và tốc độ tải trang.',
+    maxDimension: 1920,
+    quality: 0.9,
+  },
+  {
+    id: 'web_light',
+    label: 'Tối ưu Web nhẹ (1400px · 84%)',
+    shortLabel: 'Web nhẹ · 84%',
+    description: 'Tối đa 1400px, chất lượng 84% — gọn nhẹ cho ảnh tin tức, thẻ nhỏ.',
+    maxDimension: 1400,
+    quality: 0.84,
+  },
+];
+
+export function formatFileSizeLabel(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Không thể đọc dữ liệu hình ảnh.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function loadHtmlImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const el = new Image();
+    el.crossOrigin = 'anonymous';
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Không thể đọc tệp ảnh.'));
+    el.src = src;
+  });
+}
+
+export interface PreparedImageResult {
+  blob: Blob;
+  width: number;
+  height: number;
+  sizeLabel: string;
+  preset: MediaQualityPreset;
+}
+
+export async function prepareImageForUpload(
   file: File,
-  maxDimension = 1400,
-  quality = 0.82
-): Promise<{ dataUrl: string; width: number; height: number; sizeLabel: string }> {
+  preset: MediaQualityPreset = 'original'
+): Promise<PreparedImageResult> {
   const objectUrl = URL.createObjectURL(file);
   try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Không thể đọc tệp ảnh.'));
-      el.src = objectUrl;
-    });
+    const img = await loadHtmlImage(objectUrl);
+    const origW = img.naturalWidth || 1200;
+    const origH = img.naturalHeight || 900;
 
-    let targetW = img.naturalWidth || 1200;
-    let targetH = img.naturalHeight || 900;
-    if (targetW > maxDimension || targetH > maxDimension) {
+    // Default: keep exact original file bytes, dimensions, format, and 100% quality
+    if (preset === 'original') {
+      return {
+        blob: file,
+        width: origW,
+        height: origH,
+        sizeLabel: `${formatFileSizeLabel(file.size)} · Gốc`,
+        preset,
+      };
+    }
+
+    const config =
+      MEDIA_QUALITY_PRESETS.find((p) => p.id === preset) ?? MEDIA_QUALITY_PRESETS[1];
+    const maxDim = config.maxDimension ?? 2560;
+
+    let targetW = origW;
+    let targetH = origH;
+    // Never upscale smaller images, never crop (strictly preserve original aspect ratio)
+    if (targetW > maxDim || targetH > maxDim) {
       if (targetW >= targetH) {
-        targetH = Math.round((targetH * maxDimension) / targetW);
-        targetW = maxDimension;
+        targetH = Math.round((targetH * maxDim) / targetW);
+        targetW = maxDim;
       } else {
-        targetW = Math.round((targetW * maxDimension) / targetH);
-        targetH = maxDimension;
+        targetW = Math.round((targetW * maxDim) / targetH);
+        targetH = maxDim;
       }
     }
 
@@ -215,17 +307,78 @@ export async function compressImageFile(
     canvas.height = targetH;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Trình duyệt không hỗ trợ xử lý ảnh.');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, 0, 0, targetW, targetH);
 
-    const dataUrl = canvas.toDataURL('image/jpeg', quality);
-    const approxBytes = Math.round((dataUrl.length * 3) / 4);
-    const sizeLabel =
-      approxBytes >= 1024 * 1024
-        ? `${(approxBytes / (1024 * 1024)).toFixed(1)} MB`
-        : `${Math.max(1, Math.round(approxBytes / 1024))} KB`;
+    // Prefer WebP for PNG/WebP sources (keeps transparency + crisp edges), JPEG for photos
+    const preferWebp = file.type === 'image/png' || file.type === 'image/webp';
+    const outMime = preferWebp ? 'image/webp' : 'image/jpeg';
 
-    return { dataUrl, width: targetW, height: targetH, sizeLabel };
+    const encodedBlob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), outMime, config.quality)
+    );
+    const finalBlob =
+      encodedBlob ??
+      (await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', config.quality)
+      )) ??
+      file;
+
+    // If re-encoded blob ended up larger than the untouched original at same dimensions, keep original
+    if (targetW === origW && targetH === origH && finalBlob.size >= file.size) {
+      return {
+        blob: file,
+        width: origW,
+        height: origH,
+        sizeLabel: `${formatFileSizeLabel(file.size)} · Gốc`,
+        preset: 'original',
+      };
+    }
+
+    return {
+      blob: finalBlob,
+      width: targetW,
+      height: targetH,
+      sizeLabel: `${formatFileSizeLabel(finalBlob.size)} · ${config.shortLabel}`,
+      preset,
+    };
   } finally {
     URL.revokeObjectURL(objectUrl);
   }
 }
+
+export async function createOptimizedCopyFromUrl(
+  imageUrl: string,
+  preset: Exclude<MediaQualityPreset, 'original'>
+): Promise<PreparedImageResult> {
+  const res = await fetch(imageUrl);
+  if (!res.ok) {
+    throw new Error('Không thể tải ảnh nguồn để tạo bản tối ưu chất lượng.');
+  }
+  const sourceBlob = await res.blob();
+  const ext = sourceBlob.type.includes('png')
+    ? 'png'
+    : sourceBlob.type.includes('webp')
+      ? 'webp'
+      : 'jpg';
+  const tempFile = new File([sourceBlob], `image.${ext}`, {
+    type: sourceBlob.type || 'image/jpeg',
+  });
+  return prepareImageForUpload(tempFile, preset);
+}
+
+export async function compressImageFile(
+  file: File,
+  preset: MediaQualityPreset = 'original'
+): Promise<{ dataUrl: string; width: number; height: number; sizeLabel: string }> {
+  const prepared = await prepareImageForUpload(file, preset);
+  const dataUrl = await blobToDataUrl(prepared.blob);
+  return {
+    dataUrl,
+    width: prepared.width,
+    height: prepared.height,
+    sizeLabel: prepared.sizeLabel,
+  };
+}
+

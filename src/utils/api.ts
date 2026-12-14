@@ -166,3 +166,26 @@ export async function changeAdminPassword(
   return parseJsonSafe<{ token: string; passwordUpdatedAt: string }>(res);
 }
 
+export interface UploadedMediaResponse {
+  url: string;
+  mimeType: string;
+  sizeBytes: number;
+  sizeLabel: string;
+}
+
+export async function uploadMediaFile(
+  blob: Blob,
+  token: string
+): Promise<UploadedMediaResponse> {
+  const res = await fetch('/api/media/upload', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': blob.type || 'application/octet-stream',
+    },
+    body: blob,
+  });
+  return parseJsonSafe<UploadedMediaResponse>(res);
+}
+
+

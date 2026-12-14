@@ -114,7 +114,138 @@ async function startServer(): Promise<void> {
   const app = express();
   const httpServer = http.createServer(app);
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '15mb' }));
+  app.use(express.json({ limit: '25mb' }));
+
+  const UPLOADS_DIR = path.resolve(process.cwd(), '.data', 'uploads');
+  const ALLOWED_IMAGE_EXT_MIME: Record<string, string> = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    gif: 'image/gif',
+    avif: 'image/avif',
+  };
+
+  function detectImageTypeFromBuffer(buf: Buffer): { ext: string; mime: string } | null {
+    if (buf.length < 12) return null;
+    // JPEG: FF D8 FF
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+      return { ext: 'jpg', mime: 'image/jpeg' };
+    }
+    // PNG: 89 50 4E 47 0D 0A 1A 0A
+    if (
+      buf[0] === 0x89 &&
+      buf[1] === 0x50 &&
+      buf[2] === 0x4e &&
+      buf[3] === 0x47 &&
+      buf[4] === 0x0d &&
+      buf[5] === 0x0a &&
+      buf[6] === 0x1a &&
+      buf[7] === 0x0a
+    ) {
+      return { ext: 'png', mime: 'image/png' };
+    }
+    // GIF: GIF87a or GIF89a
+    const gifHeader = buf.subarray(0, 6).toString('ascii');
+    if (gifHeader === 'GIF87a' || gifHeader === 'GIF89a') {
+      return { ext: 'gif', mime: 'image/gif' };
+    }
+    // WebP: RIFF....WEBP
+    if (
+      buf.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buf.subarray(8, 12).toString('ascii') === 'WEBP'
+    ) {
+      return { ext: 'webp', mime: 'image/webp' };
+    }
+    // AVIF: ....ftypavif or ....ftypavis
+    if (buf.subarray(4, 8).toString('ascii') === 'ftyp') {
+      const brand = buf.subarray(8, 12).toString('ascii');
+      if (brand === 'avif' || brand === 'avis' || brand === 'mif1') {
+        return { ext: 'avif', mime: 'image/avif' };
+      }
+    }
+    return null;
+  }
+
+  function formatByteSize(bytes: number): string {
+    if (bytes >= 1024 * 1024) {
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
+
+  // Serve uploaded full-quality images safely from .data/uploads/
+  app.get('/uploads/:filename', (req, res) => {
+    const filename = String(req.params.filename || '').trim();
+    if (!/^[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp|gif|avif)$/.test(filename)) {
+      res.status(404).end();
+      return;
+    }
+    const ext = filename.split('.').pop()?.toLowerCase() || '';
+    const contentType = ALLOWED_IMAGE_EXT_MIME[ext];
+    if (!contentType) {
+      res.status(404).end();
+      return;
+    }
+    const resolved = path.resolve(UPLOADS_DIR, filename);
+    if (!resolved.startsWith(UPLOADS_DIR + path.sep)) {
+      res.status(403).end();
+      return;
+    }
+    if (!fs.existsSync(resolved)) {
+      res.status(404).end();
+      return;
+    }
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.sendFile(resolved);
+  });
+
+  // Protected binary image upload endpoint (preserves exact quality & dimensions)
+  app.post(
+    '/api/media/upload',
+    requireAdmin,
+    express.raw({
+      type: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif', 'application/octet-stream'],
+      limit: '25mb',
+    }),
+    async (req, res) => {
+      try {
+        const buffer = req.body;
+        if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+          res.status(400).json({ error: 'Không nhận được dữ liệu hình ảnh.' });
+          return;
+        }
+        const detected = detectImageTypeFromBuffer(buffer);
+        if (!detected) {
+          res.status(400).json({
+            error: 'Định dạng ảnh không hợp lệ. Chỉ hỗ trợ JPG, PNG, WebP, GIF, AVIF.',
+          });
+          return;
+        }
+
+        await fs.promises.mkdir(UPLOADS_DIR, { recursive: true });
+        const safeName = `media-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${detected.ext}`;
+        const destPath = path.resolve(UPLOADS_DIR, safeName);
+        if (!destPath.startsWith(UPLOADS_DIR + path.sep)) {
+          res.status(400).json({ error: 'Đường dẫn lưu tệp không hợp lệ.' });
+          return;
+        }
+
+        await fs.promises.writeFile(destPath, buffer);
+        res.status(201).json({
+          url: `/uploads/${safeName}`,
+          mimeType: detected.mime,
+          sizeBytes: buffer.length,
+          sizeLabel: formatByteSize(buffer.length),
+        });
+      } catch (err) {
+        console.error('POST /api/media/upload failed:', err);
+        res.status(500).json({ error: 'Không thể lưu tệp hình ảnh lên máy chủ.' });
+      }
+    }
+  );
 
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true });

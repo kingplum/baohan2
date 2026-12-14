@@ -500,6 +500,7 @@ export default function App() {
           onClose={() => setMediaPickerReq(null)}
           mediaLibrary={cmsState.mediaLibrary}
           selectedMediaId={mediaPickerReq?.currentMediaId}
+          adminToken={adminToken}
           onSelect={(newId) => {
             mediaPickerReq?.onPicked(newId);
           }}
