@@ -974,10 +974,10 @@ export function PublicWebsite({
       <main className="flex-1">
         {activePage === 'home' && (
           <>
-            {/* Hero Section + Overlapping KPI Bar */}
-            <section className="relative bg-[#FAF6EE]">
+            {/* Hero Section + Overlapping KPI Bar (full viewport height minus sticky header & count-up bar) */}
+            <section className="relative bg-[#FAF6EE] flex flex-col min-h-[calc(100svh-4rem-1px)]">
               <div
-                className={`relative min-h-[390px] md:min-h-[540px] lg:min-h-[600px] flex items-center bg-[#14110E] text-white ${
+                className={`relative flex-1 min-h-[320px] md:min-h-[420px] flex items-center overflow-hidden bg-[#14110E] text-white ${
                   inlineEditMode ? 'ring-2 ring-inset ring-dashed ring-[#A47B48]' : ''
                 }`}
               >
@@ -1000,7 +1000,7 @@ export function PublicWebsite({
                   </button>
                 )}
 
-                <div className="hidden md:block relative z-10 max-w-6xl mx-auto w-full px-8 pb-14">
+                <div className="hidden md:block relative z-10 max-w-6xl mx-auto w-full px-8 pt-10 pb-20">
                   <p className="font-accent italic font-semibold text-xl text-[#E7C697]">
                     {cmsState.hero.kicker}
                   </p>
@@ -1009,7 +1009,7 @@ export function PublicWebsite({
                   </h1>
                 </div>
 
-                <div className="md:hidden relative z-10 w-full px-5 py-12">
+                <div className="md:hidden relative z-10 w-full px-5 py-10">
                   <p className="font-accent italic font-semibold text-lg text-[#E7C697]">
                     {cmsState.hero.mobileKicker}
                   </p>
@@ -1031,32 +1031,34 @@ export function PublicWebsite({
                 </div>
               </div>
 
-              <div className="relative z-20 md:max-w-4xl md:mx-auto md:-mt-14 md:px-4">
-                <div
-                  className="text-white grid grid-cols-2 md:grid-cols-4 md:shadow-xl"
-                  style={{ backgroundColor: theme.primaryHex }}
-                >
-                  {cmsState.keyFacts.map((fact, idx) => (
-                    <div
-                      key={fact.id}
-                      className={`py-5 px-4 text-center ${
-                        idx % 2 === 1 ? 'border-l border-white/15 md:border-l' : ''
-                      } ${idx >= 2 ? 'border-t border-white/15 md:border-t-0' : ''} ${
-                        idx > 0 ? 'md:border-l md:border-white/20' : ''
-                      }`}
-                    >
-                      <CountUpStat
-                        value={fact.value}
-                        delayMs={idx * 90}
-                        className="font-display block text-4xl md:text-[54px] font-semibold tabular-nums leading-[1.12]"
-                      />
-                      <span className="block text-[10px] tracking-[0.12em] uppercase text-white/90 mt-2">
-                        {fact.label}
-                      </span>
-                    </div>
-                  ))}
+              {cmsState.keyFacts.length > 0 && (
+                <div className="relative z-20 shrink-0 w-full md:max-w-4xl md:mx-auto md:-mt-14 md:px-4">
+                  <div
+                    className="text-white grid grid-cols-2 md:grid-cols-4 md:shadow-xl"
+                    style={{ backgroundColor: theme.primaryHex }}
+                  >
+                    {cmsState.keyFacts.map((fact, idx) => (
+                      <div
+                        key={fact.id}
+                        className={`py-5 px-4 text-center ${
+                          idx % 2 === 1 ? 'border-l border-white/15 md:border-l' : ''
+                        } ${idx >= 2 ? 'border-t border-white/15 md:border-t-0' : ''} ${
+                          idx > 0 ? 'md:border-l md:border-white/20' : ''
+                        }`}
+                      >
+                        <CountUpStat
+                          value={fact.value}
+                          delayMs={idx * 90}
+                          className="font-display block text-4xl md:text-[54px] font-semibold tabular-nums leading-[1.12]"
+                        />
+                        <span className="block text-[10px] tracking-[0.12em] uppercase text-white/90 mt-2">
+                          {fact.label}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
             </section>
 
             {cmsState.sections
