@@ -42,11 +42,9 @@ export function RoomsPage({
   onOpenBooking,
 }: RoomsPageProps) {
   const theme = getEffectiveThemeColors(cmsState.settings);
-  const roomsCatalogStyle = resolveZoneBackgroundStyle(
-    'roomsCatalog',
-    cmsState.settings,
-    cmsState.mediaLibrary
-  );
+  const bgStyle = (zone: Parameters<typeof resolveZoneBackgroundStyle>[0]) =>
+    resolveZoneBackgroundStyle(zone, cmsState.settings, cmsState.mediaLibrary);
+  const roomsCatalogStyle = bgStyle('roomsCatalog');
 
   const selectedRoom = selectedRoomId
     ? cmsState.rooms.find((r) => r.id === selectedRoomId) || cmsState.rooms[0]
@@ -90,7 +88,7 @@ export function RoomsPage({
         {/* BAND 1: Light Cream Overview + Gallery + Room Specs */}
         <section
           className="relative overflow-hidden pt-7 pb-14 md:pt-12 md:pb-20"
-          style={{ backgroundColor: theme.surfaceLightHex }}
+          style={bgStyle('roomDetailOverview')}
         >
           {/* Decorative bottom contour waves */}
           <svg
@@ -294,10 +292,8 @@ export function RoomsPage({
                   <button
                     type="button"
                     onClick={() => onOpenBooking(selectedRoom.id)}
-                    className="w-full max-w-sm mx-auto py-3.5 px-6 rounded-full text-white text-sm md:text-base font-semibold tracking-wide shadow-sm hover:opacity-95 transition-opacity inline-flex items-center justify-center"
-                    style={{
-                      background: `linear-gradient(90deg, ${theme.primaryHex} 0%, #BD935E 100%)`,
-                    }}
+                    className="w-full max-w-sm mx-auto py-3.5 px-6 rounded-full text-white text-sm md:text-base font-semibold tracking-wide shadow-sm hover:opacity-95 transition-opacity inline-flex items-center justify-center overflow-hidden"
+                    style={bgStyle('roomDetailCta')}
                   >
                     <span className="sm:hidden">ZALO {cmsState.contact.phone}</span>
                     <span className="hidden sm:inline">Gọi {cmsState.contact.phone}</span>
@@ -351,7 +347,7 @@ export function RoomsPage({
         </section>
 
         {/* BAND 2: TIỆN ÍCH NỔI BẬT */}
-        <section className="bg-[#F5EBDC] py-12 md:py-16">
+        <section className="py-12 md:py-16" style={bgStyle('roomDetailHighlights')}>
           <div className="max-w-6xl mx-auto px-5 md:px-8">
             <p className="font-accent italic font-semibold text-base md:text-lg text-[#583011]">
               Tiện ích
@@ -402,7 +398,7 @@ export function RoomsPage({
         </section>
 
         {/* BAND 3: PHÒNG BAO GỒM */}
-        <section className="bg-[#EFE1C9] py-12 md:py-16">
+        <section className="py-12 md:py-16" style={bgStyle('roomDetailAmenities')}>
           <div className="max-w-6xl mx-auto px-5 md:px-8">
             <h2 className="font-display text-2xl md:text-4xl font-semibold uppercase text-[#583011] leading-tight">
               PHÒNG BAO GỒM
@@ -424,7 +420,7 @@ export function RoomsPage({
         </section>
 
         {/* BAND 4: PHÒNG KHÁC */}
-        <section className="bg-[#FAF6EE] py-12 md:py-16">
+        <section className="py-12 md:py-16" style={bgStyle('roomDetailOthers')}>
           <div className="max-w-6xl mx-auto px-5 md:px-8">
             <div className="flex items-start justify-between gap-4">
               <div>

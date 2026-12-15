@@ -17,6 +17,7 @@ export type ZoneDefaultKind =
   | 'primary'
   | 'primaryGradient'
   | 'surfaceLight'
+  | 'surfaceSoft'
   | 'surfaceAlt'
   | 'galleryGradient';
 
@@ -95,6 +96,41 @@ export const BACKGROUND_ZONES: BackgroundZoneMeta[] = [
   {
     key: 'roomsCatalog',
     label: 'Trang Phòng · Danh sách hạng phòng',
+    group: 'subpages',
+    defaultKind: 'primaryGradient',
+    defaultDescription: 'Chuyển sắc từ màu chủ đạo Admin',
+  },
+  {
+    key: 'roomDetailOverview',
+    label: 'Chi tiết phòng · Tổng quan & Ảnh phòng',
+    group: 'subpages',
+    defaultKind: 'surfaceLight',
+    defaultDescription: 'Theo màu nền sáng chính Admin',
+  },
+  {
+    key: 'roomDetailHighlights',
+    label: 'Chi tiết phòng · Tiện ích nổi bật',
+    group: 'subpages',
+    defaultKind: 'surfaceSoft',
+    defaultDescription: 'Nền kem ấm #F5EBDC (theo nền sáng Admin)',
+  },
+  {
+    key: 'roomDetailAmenities',
+    label: 'Chi tiết phòng · Phòng bao gồm',
+    group: 'subpages',
+    defaultKind: 'surfaceAlt',
+    defaultDescription: 'Theo màu nền phụ xen kẽ Admin',
+  },
+  {
+    key: 'roomDetailOthers',
+    label: 'Chi tiết phòng · Phòng khác',
+    group: 'subpages',
+    defaultKind: 'surfaceLight',
+    defaultDescription: 'Theo màu nền sáng chính Admin',
+  },
+  {
+    key: 'roomDetailCta',
+    label: 'Chi tiết phòng · Nút Liên hệ đặt phòng',
     group: 'subpages',
     defaultKind: 'primaryGradient',
     defaultDescription: 'Chuyển sắc từ màu chủ đạo Admin',
@@ -234,6 +270,12 @@ export function getDefaultZoneStyle(
       };
     case 'surfaceLight':
       return { backgroundColor: colors.surfaceLightHex };
+    case 'surfaceSoft':
+      return {
+        backgroundColor: settings.customSurfaceLight?.trim()
+          ? colors.surfaceLightHex
+          : '#F5EBDC',
+      };
     case 'surfaceAlt':
       return { backgroundColor: colors.surfaceAltHex };
     case 'galleryGradient':
@@ -258,6 +300,8 @@ export function getDefaultZoneSeedColor(
     case 'primary':
     case 'primaryGradient':
       return colors.primaryHex;
+    case 'surfaceSoft':
+      return settings.customSurfaceLight?.trim() ? colors.surfaceLightHex : '#F5EBDC';
     case 'surfaceAlt':
       return colors.surfaceAltHex;
     case 'surfaceLight':

@@ -1,4 +1,5 @@
 import { Image as ImageIcon, X } from 'lucide-react';
+import { useState } from 'react';
 import {
   BackgroundStyleConfig,
   BackgroundZoneKey,
@@ -13,6 +14,14 @@ import {
 import { resolveMedia } from '../utils/storage';
 import { BackgroundEditor } from './BackgroundEditor';
 import { ResilientImage } from './ResilientImage';
+
+const ROOM_DETAIL_BG_OPTIONS: Array<{ key: BackgroundZoneKey; label: string }> = [
+  { key: 'roomDetailOverview', label: 'Tổng quan & Ảnh phòng' },
+  { key: 'roomDetailHighlights', label: 'Tiện ích nổi bật' },
+  { key: 'roomDetailAmenities', label: 'Phòng bao gồm' },
+  { key: 'roomDetailOthers', label: 'Phòng khác' },
+  { key: 'roomDetailCta', label: 'Nút Liên hệ đặt phòng' },
+];
 
 interface InlineEditDrawerProps {
   target: InlineEditTarget | null;
@@ -29,6 +38,9 @@ export function InlineEditDrawer({
   onUpdateState,
   onOpenMediaPicker,
 }: InlineEditDrawerProps) {
+  const [activeRoomDetailZone, setActiveRoomDetailZone] =
+    useState<BackgroundZoneKey>('roomDetailOverview');
+
   if (!target) return null;
 
   const updateZoneBackground = (
@@ -597,6 +609,36 @@ export function InlineEditDrawer({
               value={room.description}
               onChange={(e) => patchRoom({ description: e.target.value })}
               className="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg"
+            />
+          </div>
+
+          <div className="pt-3 border-t border-neutral-200 space-y-2.5">
+            <div>
+              <label className="block text-xs font-semibold text-neutral-800 mb-1">
+                Màu / Hình nền trang Chi tiết phòng
+              </label>
+              <select
+                value={activeRoomDetailZone}
+                onChange={(e) => setActiveRoomDetailZone(e.target.value as BackgroundZoneKey)}
+                className="w-full px-2.5 py-2 text-xs border border-neutral-200 rounded-lg bg-white text-neutral-800"
+              >
+                {ROOM_DETAIL_BG_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <BackgroundEditor
+              zoneKey={activeRoomDetailZone}
+              title={`Nền: ${
+                ROOM_DETAIL_BG_OPTIONS.find((o) => o.key === activeRoomDetailZone)?.label ?? ''
+              }`}
+              settings={cmsState.settings}
+              mediaLibrary={cmsState.mediaLibrary}
+              onChange={(cfg) => updateZoneBackground(activeRoomDetailZone, cfg)}
+              onOpenMediaPicker={onOpenMediaPicker}
+              compact
             />
           </div>
         </div>
