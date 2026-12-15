@@ -58,6 +58,13 @@ export const BACKGROUND_ZONES: BackgroundZoneMeta[] = [
     defaultDescription: 'Theo màu nền sáng chính Admin',
   },
   {
+    key: 'homeAboutBadge',
+    label: 'Trang chủ · Huy hiệu tròn Giới thiệu',
+    group: 'home',
+    defaultKind: 'primary',
+    defaultDescription: 'Theo màu chủ đạo Admin',
+  },
+  {
     key: 'homeRooms',
     label: 'Trang chủ · Phòng nghỉ',
     group: 'home',
@@ -423,4 +430,28 @@ export function resolveZoneBackgroundStyle(
   const seedColor = getDefaultZoneSeedColor(zoneKey, settings);
   const config = settings.backgrounds?.[zoneKey];
   return resolveBackgroundConfigToStyle(config, fallbackStyle, mediaLibrary, seedColor);
+}
+
+export function resolveRoomFeaturedBadgeStyle(
+  room: {
+    featuredBadgeBg?: BackgroundStyleConfig;
+    featuredBadgeTextColor?: string;
+  },
+  settings: SiteSettings,
+  mediaLibrary: MediaItem[]
+): CSSProperties {
+  const effective = getEffectiveThemeColors(settings);
+  const hasCustomBg = Boolean(room.featuredBadgeBg && room.featuredBadgeBg.mode !== 'inherit');
+  const bgStyle = resolveBackgroundConfigToStyle(
+    room.featuredBadgeBg,
+    { backgroundColor: '#FFFFFF' },
+    mediaLibrary,
+    effective.primaryHex
+  );
+  const defaultText = hasCustomBg ? '#FFFFFF' : '#4A2E14';
+  const color = sanitizeHexColor(room.featuredBadgeTextColor, defaultText);
+  return {
+    ...bgStyle,
+    color,
+  };
 }

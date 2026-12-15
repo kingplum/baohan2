@@ -23,6 +23,7 @@ import {
 } from '../types/cms';
 import {
   getEffectiveThemeColors,
+  resolveRoomFeaturedBadgeStyle,
   resolveZoneBackgroundStyle,
 } from '../utils/backgroundStyle';
 import { resolveMedia } from '../utils/storage';
@@ -273,8 +274,8 @@ export function PublicWebsite({
               <div className="lg:col-span-7 relative pb-8 pl-4 sm:pl-12 pt-4">
                 <div className="relative ml-auto w-full max-w-[520px]">
                   <div
-                    className="absolute -top-5 -right-2 sm:-right-5 z-20 w-20 h-20 rounded-full text-white flex flex-col items-center justify-center shadow-lg border-2 border-[#FAF6EE]"
-                    style={{ backgroundColor: theme.primaryHex }}
+                    className="absolute -top-5 -right-2 sm:-right-5 z-20 w-20 h-20 rounded-full text-white flex flex-col items-center justify-center shadow-lg border-2 border-[#FAF6EE] overflow-hidden"
+                    style={bgStyle('homeAboutBadge')}
                   >
                     <span className="text-2xl font-bold leading-none tabular-nums">
                       {cmsState.about.badgeValue}
@@ -378,7 +379,7 @@ export function PublicWebsite({
                         setActiveRoomIndex(idx);
                       }
                     }}
-                    className={`relative overflow-hidden rounded-sm cursor-pointer transition-[flex-grow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    className={`relative overflow-hidden cursor-pointer transition-[flex-grow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
                       isActive ? 'flex-[5]' : 'flex-[0.65] min-w-[74px]'
                     } ${inlineEditMode ? 'ring-2 ring-dashed ring-[#A47B48]' : ''}`}
                   >
@@ -411,7 +412,14 @@ export function PublicWebsite({
                     )}
 
                     {room.featured && (
-                      <span className="absolute top-3.5 left-3.5 z-10 px-2.5 py-0.5 bg-white text-[#4A2E14] text-[10px] font-semibold rounded-sm shadow-sm">
+                      <span
+                        className="absolute top-3.5 left-3.5 z-10 px-2.5 py-0.5 text-[10px] font-semibold shadow-sm"
+                        style={resolveRoomFeaturedBadgeStyle(
+                          room,
+                          cmsState.settings,
+                          cmsState.mediaLibrary
+                        )}
+                      >
                         Nổi bật
                       </span>
                     )}
@@ -451,7 +459,7 @@ export function PublicWebsite({
             {/* Mobile: Single Card Carousel + Left/Right Circular Arrows */}
             {activeMobileRoom && (
               <div className="md:hidden">
-                <div className="relative aspect-[4/3] w-full overflow-hidden rounded-sm">
+                <div className="relative aspect-[4/3] w-full overflow-hidden">
                   <ResilientImage
                     src={
                       resolveMedia(cmsState.mediaLibrary, activeMobileRoom.coverMediaId)?.url
@@ -476,7 +484,14 @@ export function PublicWebsite({
                   )}
 
                   {activeMobileRoom.featured && (
-                    <span className="absolute top-3 left-3 z-10 px-2.5 py-0.5 bg-white text-[#4A2E14] text-[10px] font-semibold rounded-sm">
+                    <span
+                      className="absolute top-3 left-3 z-10 px-2.5 py-0.5 text-[10px] font-semibold shadow-sm"
+                      style={resolveRoomFeaturedBadgeStyle(
+                        activeMobileRoom,
+                        cmsState.settings,
+                        cmsState.mediaLibrary
+                      )}
+                    >
                       Nổi bật
                     </span>
                   )}

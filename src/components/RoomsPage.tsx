@@ -18,6 +18,7 @@ import { useEffect, useState } from 'react';
 import { HotelCMSState, InlineEditTarget, SitePageId } from '../types/cms';
 import {
   getEffectiveThemeColors,
+  resolveRoomFeaturedBadgeStyle,
   resolveZoneBackgroundStyle,
 } from '../utils/backgroundStyle';
 import { resolveMedia } from '../utils/storage';
@@ -497,9 +498,18 @@ export function RoomsPage({
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
-                  <span className="absolute top-3 left-3 px-2.5 py-0.5 bg-white text-[#4A2E14] text-[10px] font-semibold rounded-sm shadow">
-                    Nổi bật
-                  </span>
+                  {activeOtherMobile.featured && (
+                    <span
+                      className="absolute top-3 left-3 px-2.5 py-0.5 text-[10px] font-semibold shadow"
+                      style={resolveRoomFeaturedBadgeStyle(
+                        activeOtherMobile,
+                        cmsState.settings,
+                        cmsState.mediaLibrary
+                      )}
+                    >
+                      Nổi bật
+                    </span>
+                  )}
                   <div className="absolute inset-x-0 bottom-0 p-5 text-white">
                     <h3 className="font-display text-2xl font-medium uppercase tracking-wide leading-tight">
                       {activeOtherMobile.name}

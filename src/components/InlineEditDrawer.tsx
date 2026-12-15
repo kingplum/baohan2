@@ -5,6 +5,11 @@ import {
   HotelCMSState,
   InlineEditTarget,
 } from '../types/cms';
+import {
+  getEffectiveThemeColors,
+  normalizeToSixCharHex,
+  resolveRoomFeaturedBadgeStyle,
+} from '../utils/backgroundStyle';
 import { resolveMedia } from '../utils/storage';
 import { BackgroundEditor } from './BackgroundEditor';
 import { ResilientImage } from './ResilientImage';
@@ -320,7 +325,16 @@ export function InlineEditDrawer({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-neutral-200">
+          <div className="pt-2 border-t border-neutral-200 space-y-3">
+            <BackgroundEditor
+              zoneKey="homeAboutBadge"
+              title="Màu / Hình nền huy hiệu tròn"
+              settings={cmsState.settings}
+              mediaLibrary={cmsState.mediaLibrary}
+              onChange={(cfg) => updateZoneBackground('homeAboutBadge', cfg)}
+              onOpenMediaPicker={onOpenMediaPicker}
+              compact
+            />
             <BackgroundEditor
               zoneKey="homeAbout"
               title="Nền section Giới thiệu"
@@ -426,6 +440,99 @@ export function InlineEditDrawer({
                 Gắn nhãn “Nổi bật”
               </label>
             </div>
+
+            {room.featured && (
+              <div className="pt-2.5 space-y-2.5 border-t border-neutral-200">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-neutral-700">
+                    Xem trước nhãn:
+                  </span>
+                  <span
+                    className="px-2.5 py-0.5 text-[10px] font-semibold shadow-sm border border-black/10"
+                    style={resolveRoomFeaturedBadgeStyle(
+                      room,
+                      cmsState.settings,
+                      cmsState.mediaLibrary
+                    )}
+                  >
+                    Nổi bật
+                  </span>
+                </div>
+
+                <BackgroundEditor
+                  customValue={room.featuredBadgeBg}
+                  customDefaultStyle={{ backgroundColor: '#FFFFFF' }}
+                  customDefaultSeedColor={getEffectiveThemeColors(cmsState.settings).primaryHex}
+                  customDefaultDescription="Nền trắng #FFFFFF"
+                  title="Màu / Hình nền nhãn “Nổi bật”"
+                  settings={cmsState.settings}
+                  mediaLibrary={cmsState.mediaLibrary}
+                  onChange={(cfg) => patchRoom({ featuredBadgeBg: cfg })}
+                  onOpenMediaPicker={onOpenMediaPicker}
+                  compact
+                />
+
+                <div className="p-2.5 rounded-lg border border-neutral-200 bg-white space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-medium text-neutral-700">
+                      Màu chữ “Nổi bật”
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => patchRoom({ featuredBadgeTextColor: '#4A2E14' })}
+                        className="w-5 h-5 rounded-full border border-black/20"
+                        style={{ backgroundColor: '#4A2E14' }}
+                        title="Nâu trầm #4A2E14"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => patchRoom({ featuredBadgeTextColor: '#FFFFFF' })}
+                        className="w-5 h-5 rounded-full border border-black/20"
+                        style={{ backgroundColor: '#FFFFFF' }}
+                        title="Trắng #FFFFFF"
+                      />
+                      {room.featuredBadgeTextColor && (
+                        <button
+                          type="button"
+                          onClick={() => patchRoom({ featuredBadgeTextColor: undefined })}
+                          className="text-[10px] text-neutral-500 hover:text-neutral-800 underline ml-1"
+                        >
+                          Tự động
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={normalizeToSixCharHex(
+                        room.featuredBadgeTextColor ||
+                          (room.featuredBadgeBg && room.featuredBadgeBg.mode !== 'inherit'
+                            ? '#FFFFFF'
+                            : '#4A2E14'),
+                        '#4A2E14'
+                      )}
+                      onChange={(e) =>
+                        patchRoom({ featuredBadgeTextColor: e.target.value.toUpperCase() })
+                      }
+                      className="w-8 h-8 rounded border border-neutral-200 cursor-pointer shrink-0 p-0.5"
+                    />
+                    <input
+                      type="text"
+                      value={
+                        room.featuredBadgeTextColor ||
+                        (room.featuredBadgeBg && room.featuredBadgeBg.mode !== 'inherit'
+                          ? '#FFFFFF'
+                          : '#4A2E14')
+                      }
+                      onChange={(e) => patchRoom({ featuredBadgeTextColor: e.target.value })}
+                      className="flex-1 min-w-0 px-2 py-1 text-xs font-mono uppercase border border-neutral-200 rounded-md"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

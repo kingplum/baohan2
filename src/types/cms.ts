@@ -31,6 +31,8 @@ export interface RoomItem {
   coverMediaId: string;
   galleryMediaIds: string[];
   featured: boolean;
+  featuredBadgeBg?: BackgroundStyleConfig;
+  featuredBadgeTextColor?: string;
   showOnHome: boolean;
 }
 
@@ -262,6 +264,7 @@ export type BackgroundZoneKey =
   | 'header'
   | 'heroKeyFacts'
   | 'homeAbout'
+  | 'homeAboutBadge'
   | 'homeRooms'
   | 'homeServices'
   | 'homeLocation'

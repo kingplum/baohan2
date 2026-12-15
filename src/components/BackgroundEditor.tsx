@@ -8,7 +8,7 @@ import {
   RotateCw,
   SlidersHorizontal,
 } from 'lucide-react';
-import { type MouseEvent, type PointerEvent, useRef, useState } from 'react';
+import { type CSSProperties, type MouseEvent, type PointerEvent, useRef, useState } from 'react';
 import type {
   BackgroundMode,
   BackgroundPosition,
@@ -28,11 +28,16 @@ import {
   getNormalizedGradientStops,
   getZoneMeta,
   normalizeToSixCharHex,
+  resolveBackgroundConfigToStyle,
   resolveZoneBackgroundStyle,
 } from '../utils/backgroundStyle';
 
 interface BackgroundEditorProps {
-  zoneKey: BackgroundZoneKey;
+  zoneKey?: BackgroundZoneKey;
+  customValue?: BackgroundStyleConfig;
+  customDefaultStyle?: CSSProperties;
+  customDefaultSeedColor?: string;
+  customDefaultDescription?: string;
   title?: string;
   settings: SiteSettings;
   mediaLibrary: MediaItem[];
@@ -125,6 +130,10 @@ function makeStopId(): string {
 
 export function BackgroundEditor({
   zoneKey,
+  customValue,
+  customDefaultStyle,
+  customDefaultSeedColor,
+  customDefaultDescription,
   title,
   settings,
   mediaLibrary,
@@ -132,11 +141,16 @@ export function BackgroundEditor({
   onOpenMediaPicker,
   compact = false,
 }: BackgroundEditorProps) {
-  const meta = getZoneMeta(zoneKey);
+  const meta = zoneKey ? getZoneMeta(zoneKey) : undefined;
   const effectiveColors = getEffectiveThemeColors(settings);
-  const seedColor = getDefaultZoneSeedColor(zoneKey, settings);
+  const seedColor =
+    customDefaultSeedColor ||
+    (zoneKey ? getDefaultZoneSeedColor(zoneKey, settings) : effectiveColors.primaryHex);
+  const defaultDesc =
+    customDefaultDescription || meta?.defaultDescription || 'Theo màu mặc định';
 
-  const current: BackgroundStyleConfig = settings.backgrounds?.[zoneKey] ?? { mode: 'inherit' };
+  const current: BackgroundStyleConfig =
+    (zoneKey ? settings.backgrounds?.[zoneKey] : customValue) ?? { mode: 'inherit' };
   const mode: BackgroundMode = current.mode || 'inherit';
 
   const gradientType: GradientType =
@@ -161,7 +175,14 @@ export function BackgroundEditor({
     ? selectedStopId
     : stops[0]?.id || '';
 
-  const previewStyle = resolveZoneBackgroundStyle(zoneKey, settings, mediaLibrary);
+  const previewStyle = zoneKey
+    ? resolveZoneBackgroundStyle(zoneKey, settings, mediaLibrary)
+    : resolveBackgroundConfigToStyle(
+        current,
+        customDefaultStyle ?? { backgroundColor: '#FFFFFF' },
+        mediaLibrary,
+        seedColor
+      );
   const selectedMedia = current.imageMediaId
     ? mediaLibrary.find((m) => m.id === current.imageMediaId)
     : undefined;
@@ -351,12 +372,10 @@ export function BackgroundEditor({
         <div className="min-w-0">
           <p className="text-xs font-semibold text-neutral-900 flex items-center gap-1.5">
             <Palette className="w-3.5 h-3.5 text-[#A47B48] shrink-0" />
-            <span className="truncate">{title || meta.label}</span>
+            <span className="truncate">{title || meta?.label || 'Tùy biến nền'}</span>
           </p>
           <p className="text-[11px] text-neutral-500 mt-0.5">
-            {mode === 'inherit'
-              ? `Đang dùng mặc định: ${meta.defaultDescription}`
-              : 'Đang tùy biến riêng'}
+            {mode === 'inherit' ? `Đang dùng mặc định: ${defaultDesc}` : 'Đang tùy biến riêng'}
           </p>
         </div>
 
