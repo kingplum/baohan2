@@ -91,7 +91,7 @@ export function NewsPage({
             {selectedArticle.title}
           </h1>
 
-          <div className="aspect-[16/9] w-full overflow-hidden rounded-sm border border-[#E2D3B8] mt-6 bg-[#E8DEC8]">
+          <div className="aspect-[16/9] w-full overflow-hidden border border-[#E2D3B8] mt-6 bg-[#E8DEC8]">
             <ResilientImage
               src={resolveMedia(cmsState.mediaLibrary, selectedArticle.mediaId)?.url}
               alt={selectedArticle.title}
@@ -113,7 +113,7 @@ export function NewsPage({
             <button
               type="button"
               onClick={onOpenBooking}
-              className="px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-[#A47B48] text-white rounded-sm hover:bg-[#8C6536]"
+              className="px-5 py-2.5 text-xs font-semibold uppercase tracking-wider bg-[#A47B48] text-white hover:bg-[#8C6536]"
             >
               Đặt phòng tại Bảo Hân
             </button>
@@ -133,7 +133,7 @@ export function NewsPage({
                       e.preventDefault();
                       onNavigatePage('news', art.id);
                     }}
-                    className="bg-white border border-[#E2D3B8] rounded-sm p-4 hover:border-[#A47B48] transition-colors"
+                    className="bg-white border border-[#E2D3B8] p-4 hover:border-[#A47B48] transition-colors"
                   >
                     <span className="text-[11px] font-medium text-[#A47B48] uppercase">
                       {art.category}
@@ -197,7 +197,7 @@ export function NewsPage({
               return (
                 <article
                   key={article.id}
-                  className="bg-white border border-[#E5D7C0] rounded-sm overflow-hidden flex flex-col justify-between shadow-sm"
+                  className="bg-white border border-[#E5D7C0] overflow-hidden flex flex-col justify-between shadow-sm"
                 >
                   <div>
                     <div className="aspect-[16/10] overflow-hidden bg-[#E8DEC8]">
@@ -265,7 +265,7 @@ export function NewsPage({
             {cmsState.testimonials.map((t) => (
               <div
                 key={t.id}
-                className="bg-[#FAF6EE] border border-[#E2D3B8] rounded-sm p-6 flex flex-col justify-between"
+                className="bg-[#FAF6EE] border border-[#E2D3B8] p-6 flex flex-col justify-between"
               >
                 <p className="font-accent italic text-lg text-[#583011] leading-relaxed">
                   “{t.quote}”

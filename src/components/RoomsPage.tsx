@@ -176,7 +176,7 @@ export function RoomsPage({
                     </>
                   )}
 
-                  <span className="absolute bottom-3 right-3 bg-black/65 text-white text-xs font-medium px-2.5 py-1 rounded-sm tabular-nums">
+                  <span className="absolute bottom-3 right-3 bg-black/65 text-white text-xs font-medium px-2.5 py-1 tabular-nums">
                     {safePhotoIdx + 1} / {totalPhotos}
                   </span>
                 </div>

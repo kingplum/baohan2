@@ -11,7 +11,7 @@ export function HaLongMap({ landmarks, selectedLandmarkId, onSelectLandmark }: H
   const active = landmarks.find((l) => l.id === selectedLandmarkId) ?? landmarks[0];
 
   return (
-    <div className="relative w-full aspect-[16/10] bg-[#EFE3CF] rounded-sm border border-[#E2D3B8] overflow-hidden select-none">
+    <div className="relative w-full aspect-[16/10] bg-[#EFE3CF] border border-[#E2D3B8] overflow-hidden select-none">
       {/* Stylized Bãi Cháy Coastline & Vịnh Hạ Long Water */}
       <svg
         viewBox="0 0 600 375"
@@ -78,7 +78,7 @@ export function HaLongMap({ landmarks, selectedLandmarkId, onSelectLandmark }: H
         <div className="w-8 h-8 rounded-full bg-[#4A2E14] text-white flex items-center justify-center shadow-md ring-4 ring-[#4A2E14]/15">
           <Home className="w-4 h-4" />
         </div>
-        <span className="mt-1 px-2 py-0.5 bg-white/90 text-[10px] font-semibold text-[#4A2E14] rounded shadow-sm whitespace-nowrap">
+        <span className="mt-1 px-2 py-0.5 bg-white/90 text-[10px] font-semibold text-[#4A2E14] shadow-sm whitespace-nowrap">
           Bảo Hân Hotel
         </span>
       </div>
@@ -86,7 +86,7 @@ export function HaLongMap({ landmarks, selectedLandmarkId, onSelectLandmark }: H
       {/* Active Pin Tooltip */}
       {active && (
         <div
-          className="absolute -translate-x-1/2 -translate-y-[165%] z-20 px-3 py-1 bg-[#4A2E14] text-white text-[11px] font-medium rounded shadow-md whitespace-nowrap pointer-events-none"
+          className="absolute -translate-x-1/2 -translate-y-[165%] z-20 px-3 py-1 bg-[#4A2E14] text-white text-[11px] font-medium shadow-md whitespace-nowrap pointer-events-none"
           style={{ left: `${active.mapX}%`, top: `${active.mapY}%` }}
         >
           {active.name}

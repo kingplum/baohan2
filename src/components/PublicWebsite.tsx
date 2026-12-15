@@ -285,7 +285,7 @@ export function PublicWebsite({
                     </span>
                   </div>
 
-                  <div className="aspect-[16/10] w-full overflow-hidden rounded-sm shadow-md bg-[#E8DEC8]">
+                  <div className="aspect-[16/10] w-full overflow-hidden shadow-md bg-[#E8DEC8]">
                     <ResilientImage
                       src={aboutMainMedia?.url}
                       alt={aboutMainMedia?.alt || cmsState.about.title}
@@ -294,7 +294,7 @@ export function PublicWebsite({
                     />
                   </div>
 
-                  <div className="absolute -bottom-8 -left-6 sm:-left-12 z-10 w-40 sm:w-52 aspect-[16/10] overflow-hidden rounded-sm border-4 border-[#FAF6EE] shadow-xl bg-[#E8DEC8]">
+                  <div className="absolute -bottom-8 -left-6 sm:-left-12 z-10 w-40 sm:w-52 aspect-[16/10] overflow-hidden border-4 border-[#FAF6EE] shadow-xl bg-[#E8DEC8]">
                     <ResilientImage
                       src={aboutSubMedia?.url}
                       alt={aboutSubMedia?.alt || 'Không gian Bảo Hân'}
@@ -343,7 +343,7 @@ export function PublicWebsite({
 
             {/* Empty state if no rooms are checked to display on homepage */}
             {homeRooms.length === 0 && (
-              <div className="border border-dashed border-[#C6AF8E] bg-[#FAF6EE]/80 rounded-sm p-8 text-center">
+              <div className="border border-dashed border-[#C6AF8E] bg-[#FAF6EE]/80 p-8 text-center">
                 <p className="text-sm text-[#583011]/85">
                   Chưa có hạng phòng nào được chọn hiển thị tại Trang chủ.
                 </p>
@@ -583,7 +583,7 @@ export function PublicWebsite({
                         onOpenBooking();
                       }
                     }}
-                    className={`group relative aspect-[16/10] overflow-hidden rounded-sm ${
+                    className={`group relative aspect-[16/10] overflow-hidden ${
                       srv.actionTarget !== 'none' && !inlineEditMode ? 'cursor-pointer' : ''
                     } ${inlineEditMode ? 'ring-2 ring-dashed ring-[#A47B48]' : ''}`}
                   >
@@ -595,7 +595,7 @@ export function PublicWebsite({
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/15" />
 
-                    <span className="absolute top-3.5 left-3.5 z-10 px-2.5 py-1 bg-white text-[#4A2E14] text-[11px] font-medium rounded-sm shadow-sm">
+                    <span className="absolute top-3.5 left-3.5 z-10 px-2.5 py-1 bg-white text-[#4A2E14] text-[11px] font-medium shadow-sm">
                       {srv.tagLabel}
                     </span>
 
@@ -674,7 +674,7 @@ export function PublicWebsite({
                           : cmsState.landmarks.find((l) => l.category === cat);
                       if (first) setSelectedLandmarkId(first.id);
                     }}
-                    className={`px-4 py-1.5 text-xs font-medium rounded-sm border transition-colors whitespace-nowrap ${
+                    className={`px-4 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap ${
                       landmarkFilter === cat
                         ? 'bg-[#4A2E14] border-[#4A2E14] text-white'
                         : 'bg-[#FAF6EE] border-[#DFD2BA] text-[#5A4634] hover:border-[#A47B48]'
@@ -687,7 +687,7 @@ export function PublicWebsite({
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
                 {activeLandmark && (
-                  <div className="lg:hidden bg-[#FAF6EE] border border-[#E2D3B8] rounded-sm p-4">
+                  <div className="lg:hidden bg-[#FAF6EE] border border-[#E2D3B8] p-4">
                     <span className="text-[11px] font-medium text-[#A47B48]">
                       {activeLandmark.category} · {activeLandmark.order}
                     </span>
@@ -741,7 +741,7 @@ export function PublicWebsite({
                   />
 
                   {activeLandmark && (
-                    <div className="hidden lg:block bg-[#FAF6EE] border border-[#E2D3B8] rounded-sm p-5">
+                    <div className="hidden lg:block bg-[#FAF6EE] border border-[#E2D3B8] p-5">
                       <span className="text-[11px] font-medium text-[#A47B48]">
                         {activeLandmark.category} · {activeLandmark.order}
                       </span>
@@ -842,7 +842,7 @@ export function PublicWebsite({
                     key={item.id}
                     type="button"
                     onClick={() => openHomeGallerySlider(item, idx)}
-                    className="group text-left bg-white border border-[#E5D9C3] rounded-sm overflow-hidden"
+                    className="group text-left bg-white border border-[#E5D9C3] overflow-hidden"
                   >
                     <div className="aspect-[4/3] overflow-hidden">
                       <ResilientImage
@@ -1009,7 +1009,7 @@ export function PublicWebsite({
                   setMobileMenuOpen(false);
                   onOpenBooking();
                 }}
-                className="flex-1 py-2.5 text-xs font-semibold uppercase tracking-wider bg-[#A47B48] text-white rounded-sm"
+                className="flex-1 py-2.5 text-xs font-semibold uppercase tracking-wider bg-[#A47B48] text-white"
               >
                 ĐẶT PHÒNG
               </button>
@@ -1074,7 +1074,7 @@ export function PublicWebsite({
                       e.preventDefault();
                       onNavigatePage('rooms');
                     }}
-                    className="mt-5 inline-block px-5 py-2.5 text-[11px] font-semibold tracking-[0.08em] uppercase text-white rounded-sm transition-colors"
+                    className="mt-5 inline-block px-5 py-2.5 text-[11px] font-semibold tracking-[0.08em] uppercase text-white transition-colors"
                     style={{ backgroundColor: theme.primaryHex }}
                   >
                     {cmsState.hero.ctaLabel}
@@ -1252,7 +1252,7 @@ export function PublicWebsite({
       {translateBlockedLang && (
         <div
           role="alert"
-          className="fixed bottom-4 left-4 z-50 max-w-sm bg-[#FAF6EE] text-[#4A2E14] border border-[#DFC9A8] rounded-xl shadow-2xl p-4 text-xs space-y-2.5 notranslate"
+          className="fixed bottom-4 left-4 z-50 max-w-sm bg-[#FAF6EE] text-[#4A2E14] border border-[#DFC9A8] shadow-2xl p-4 text-xs space-y-2.5 notranslate"
         >
           <div className="flex items-start justify-between gap-3">
             <p className="font-semibold leading-snug">
@@ -1274,7 +1274,7 @@ export function PublicWebsite({
             <button
               type="button"
               onClick={() => handleSelectLanguage(translateBlockedLang)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#4A2E14] text-white font-medium hover:bg-[#5E3B1B] transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#4A2E14] text-white font-medium hover:bg-[#5E3B1B] transition-colors"
             >
               <RotateCw className="w-3 h-3" />
               Thử lại
@@ -1283,7 +1283,7 @@ export function PublicWebsite({
               href={buildGoogleTranslateWebUrl(translateBlockedLang)}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#C9AF89] text-[#4A2E14] font-medium hover:bg-[#F3E9D8] transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[#C9AF89] text-[#4A2E14] font-medium hover:bg-[#F3E9D8] transition-colors"
             >
               <ExternalLink className="w-3 h-3" />
               Mở Google Dịch

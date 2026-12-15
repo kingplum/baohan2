@@ -405,7 +405,7 @@ export function AboutPage({
 
               {/* Right: Architectural Facade Photo */}
               <div className="lg:col-span-6">
-                <div className="aspect-[4/5] lg:aspect-auto lg:h-full lg:min-h-[600px] w-full overflow-hidden rounded-sm shadow-md bg-[#E8DEC8]">
+                <div className="aspect-[4/5] lg:aspect-auto lg:h-full lg:min-h-[600px] w-full overflow-hidden shadow-md bg-[#E8DEC8]">
                   <ResilientImage
                     src={sideBranchMedia?.url}
                     alt={sideBranchMedia?.alt || 'Hệ thống Khách sạn Bảo Hân'}
