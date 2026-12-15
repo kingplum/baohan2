@@ -202,7 +202,59 @@ async function startServer(): Promise<void> {
     res.sendFile(resolved);
   });
 
-  // Protected binary image upload endpoint (preserves exact quality & dimensions)
+  function sanitizeUploadBaseName(rawHeader: unknown): string {
+    if (typeof rawHeader !== 'string' || !rawHeader.trim()) {
+      return `media-${Date.now()}`;
+    }
+    let decoded = rawHeader.trim();
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch {
+      // Keep raw string if not URI-encoded
+    }
+    const baseOnly = path.basename(decoded).replace(/\.[^/.]+$/, '');
+    const ascii = baseOnly
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, 'd')
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^[-_]+|[-_]+$/g, '')
+      .slice(0, 60);
+    return ascii || `media-${Date.now()}`;
+  }
+
+  async function writeUniqueUploadFile(
+    baseName: string,
+    ext: string,
+    buffer: Buffer
+  ): Promise<string> {
+    for (let index = 1; index <= 999; index += 1) {
+      const candidate = index === 1 ? `${baseName}.${ext}` : `${baseName}-${index}.${ext}`;
+      const destPath = path.resolve(UPLOADS_DIR, candidate);
+      if (!destPath.startsWith(UPLOADS_DIR + path.sep)) {
+        throw new Error('Đường dẫn lưu tệp không hợp lệ.');
+      }
+      try {
+        // Atomic exclusive creation: throws EEXIST if file already exists (never overwrites)
+        await fs.promises.writeFile(destPath, buffer, { flag: 'wx' });
+        return candidate;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException)?.code;
+        if (code === 'EEXIST') continue;
+        throw err;
+      }
+    }
+    const fallbackName = `${baseName}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+    const fallbackPath = path.resolve(UPLOADS_DIR, fallbackName);
+    if (!fallbackPath.startsWith(UPLOADS_DIR + path.sep)) {
+      throw new Error('Đường dẫn lưu tệp không hợp lệ.');
+    }
+    await fs.promises.writeFile(fallbackPath, buffer, { flag: 'wx' });
+    return fallbackName;
+  }
+
+  // Protected binary image upload endpoint (preserves exact quality & dimensions, auto-numbers duplicate filenames)
   app.post(
     '/api/media/upload',
     requireAdmin,
@@ -226,16 +278,12 @@ async function startServer(): Promise<void> {
         }
 
         await fs.promises.mkdir(UPLOADS_DIR, { recursive: true });
-        const safeName = `media-${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${detected.ext}`;
-        const destPath = path.resolve(UPLOADS_DIR, safeName);
-        if (!destPath.startsWith(UPLOADS_DIR + path.sep)) {
-          res.status(400).json({ error: 'Đường dẫn lưu tệp không hợp lệ.' });
-          return;
-        }
+        const baseName = sanitizeUploadBaseName(req.headers['x-file-name']);
+        const finalFileName = await writeUniqueUploadFile(baseName, detected.ext, buffer);
 
-        await fs.promises.writeFile(destPath, buffer);
         res.status(201).json({
-          url: `/uploads/${safeName}`,
+          url: `/uploads/${finalFileName}`,
+          filename: finalFileName,
           mimeType: detected.mime,
           sizeBytes: buffer.length,
           sizeLabel: formatByteSize(buffer.length),

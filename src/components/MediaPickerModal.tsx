@@ -5,6 +5,7 @@ import { uploadMediaFile } from '../utils/api';
 import {
   blobToDataUrl,
   createOptimizedCopyFromUrl,
+  makeUniqueMediaTitle,
   MEDIA_QUALITY_PRESETS,
   MediaQualityPreset,
   prepareImageForUpload,
@@ -64,9 +65,12 @@ export function MediaPickerModal({
     return matchCat && matchSearch;
   });
 
-  const persistBlobToUrl = async (blob: Blob): Promise<{ url: string; serverSizeLabel?: string }> => {
+  const persistBlobToUrl = async (
+    blob: Blob,
+    fileName?: string
+  ): Promise<{ url: string; serverSizeLabel?: string }> => {
     if (adminToken) {
-      const uploaded = await uploadMediaFile(blob, adminToken);
+      const uploaded = await uploadMediaFile(blob, adminToken, fileName);
       return { url: uploaded.url, serverSizeLabel: uploaded.sizeLabel };
     }
     const dataUrl = await blobToDataUrl(blob);
@@ -80,13 +84,17 @@ export function MediaPickerModal({
     setUploading(true);
     try {
       const prepared = await prepareImageForUpload(file, qualityPreset);
-      const saved = await persistBlobToUrl(prepared.blob);
-      const cleanName = file.name.replace(/\.[^/.]+$/, '');
+      const saved = await persistBlobToUrl(prepared.blob, file.name);
+      const rawName = file.name.replace(/\.[^/.]+$/, '');
+      const uniqueTitle = makeUniqueMediaTitle(
+        rawName,
+        mediaLibrary.map((m) => m.title)
+      );
       const newMedia: MediaItem = {
         id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title: cleanName,
+        title: uniqueTitle,
         url: saved.url,
-        alt: cleanName,
+        alt: uniqueTitle,
         category: category === 'all' ? 'other' : category,
         width: prepared.width,
         height: prepared.height,
@@ -120,12 +128,19 @@ export function MediaPickerModal({
     setProcessingItemId(item.id);
     try {
       const prepared = await createOptimizedCopyFromUrl(item.url, qualityPreset);
-      const saved = await persistBlobToUrl(prepared.blob);
       const presetCfg =
         MEDIA_QUALITY_PRESETS.find((p) => p.id === qualityPreset) ?? MEDIA_QUALITY_PRESETS[1];
+      const saved = await persistBlobToUrl(
+        prepared.blob,
+        `${item.title}-${presetCfg.id}.jpg`
+      );
+      const uniqueTitle = makeUniqueMediaTitle(
+        `${item.title} (${presetCfg.shortLabel})`,
+        mediaLibrary.map((m) => m.title)
+      );
       const newMedia: MediaItem = {
         id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        title: `${item.title} (${presetCfg.shortLabel})`,
+        title: uniqueTitle,
         url: saved.url,
         alt: item.alt,
         category: item.category,
@@ -160,11 +175,15 @@ export function MediaPickerModal({
       setError('Vui lòng nhập đường dẫn hình ảnh hợp lệ (https://... hoặc /...).');
       return;
     }
+    const uniqueTitle = makeUniqueMediaTitle(
+      urlTitle.trim() || 'Ảnh liên kết ngoài',
+      mediaLibrary.map((m) => m.title)
+    );
     const newMedia: MediaItem = {
-      id: `media-${Date.now()}`,
-      title: urlTitle.trim() || 'Ảnh liên kết ngoài',
+      id: `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: uniqueTitle,
       url: cleanUrl,
-      alt: urlTitle.trim() || 'Hình ảnh Bảo Hân Hotel',
+      alt: uniqueTitle,
       category: 'other',
       sizeLabel: 'URL ngoài',
       createdAt: new Date().toISOString().slice(0, 10),

@@ -160,6 +160,33 @@ export function resolveMedia(mediaLibrary: MediaItem[], mediaId: string): MediaI
   return mediaLibrary.find((item) => item.id === mediaId) ?? mediaLibrary[0];
 }
 
+export function makeUniqueMediaTitle(
+  desiredTitle: string,
+  existingTitles: Iterable<string>
+): string {
+  const base = desiredTitle.trim() || 'Hình ảnh mới';
+  const taken = new Set<string>();
+  for (const t of existingTitles) {
+    if (typeof t === 'string' && t.trim()) {
+      taken.add(t.trim().toLowerCase());
+    }
+  }
+  if (!taken.has(base.toLowerCase())) {
+    return base;
+  }
+  // Strip any existing trailing " (N)" so re-uploading "photo (2)" produces "photo (3)"
+  const root = base.replace(/\s*\(\d+\)$/, '').trim() || base;
+  let counter = 2;
+  while (counter < 10000) {
+    const candidate = `${root} (${counter})`;
+    if (!taken.has(candidate.toLowerCase())) {
+      return candidate;
+    }
+    counter += 1;
+  }
+  return `${root} (${Date.now()})`;
+}
+
 export function computeMediaUsage(state: HotelCMSState, mediaId: string): string[] {
   const usages: string[] = [];
   if (state.hero.mediaId === mediaId) usages.push('Hero Banner (Trang chủ)');

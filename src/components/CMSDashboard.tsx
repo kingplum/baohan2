@@ -58,6 +58,7 @@ import {
   blobToDataUrl,
   computeMediaUsage,
   formatVND,
+  makeUniqueMediaTitle,
   MEDIA_QUALITY_PRESETS,
   MediaQualityPreset,
   prepareImageForUpload,
@@ -334,24 +335,27 @@ export function CMSDashboard({
     let lastId = '';
     const presetInfo =
       MEDIA_QUALITY_PRESETS.find((p) => p.id === mediaQualityPreset) ?? MEDIA_QUALITY_PRESETS[0];
+    const usedTitles = new Set<string>(cmsState.mediaLibrary.map((m) => m.title));
     try {
       for (const file of Array.from(files)) {
         if (!file.type.startsWith('image/')) continue;
         const prepared = await prepareImageForUpload(file, mediaQualityPreset);
         let finalUrl = '';
         if (adminToken) {
-          const uploaded = await uploadMediaFile(prepared.blob, adminToken);
+          const uploaded = await uploadMediaFile(prepared.blob, adminToken, file.name);
           finalUrl = uploaded.url;
         } else {
           finalUrl = await blobToDataUrl(prepared.blob);
         }
         const newId = `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+        const rawName = file.name.replace(/\.[^/.]+$/, '');
+        const uniqueTitle = makeUniqueMediaTitle(rawName, usedTitles);
+        usedTitles.add(uniqueTitle);
         const item: MediaItem = {
           id: newId,
-          title: cleanName,
+          title: uniqueTitle,
           url: finalUrl,
-          alt: cleanName,
+          alt: uniqueTitle,
           category: mediaCat === 'all' ? 'other' : mediaCat,
           width: prepared.width,
           height: prepared.height,
@@ -389,12 +393,16 @@ export function CMSDashboard({
       onNotify('Đường dẫn ảnh phải bắt đầu bằng https:// hoặc /');
       return;
     }
-    const newId = `media-${Date.now()}`;
+    const newId = `media-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const uniqueTitle = makeUniqueMediaTitle(
+      newUrlTitle.trim() || 'Hình ảnh liên kết',
+      cmsState.mediaLibrary.map((m) => m.title)
+    );
     const item: MediaItem = {
       id: newId,
-      title: newUrlTitle.trim() || 'Hình ảnh liên kết',
+      title: uniqueTitle,
       url: clean,
-      alt: newUrlTitle.trim() || 'Hình ảnh Bảo Hân Hotel',
+      alt: uniqueTitle,
       category: newUrlCat,
       sizeLabel: 'URL ngoài',
       createdAt: new Date().toISOString().slice(0, 10),

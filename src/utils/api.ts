@@ -168,6 +168,7 @@ export async function changeAdminPassword(
 
 export interface UploadedMediaResponse {
   url: string;
+  filename?: string;
   mimeType: string;
   sizeBytes: number;
   sizeLabel: string;
@@ -175,14 +176,19 @@ export interface UploadedMediaResponse {
 
 export async function uploadMediaFile(
   blob: Blob,
-  token: string
+  token: string,
+  fileName?: string
 ): Promise<UploadedMediaResponse> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+    'Content-Type': blob.type || 'application/octet-stream',
+  };
+  if (fileName && fileName.trim()) {
+    headers['X-File-Name'] = encodeURIComponent(fileName.trim());
+  }
   const res = await fetch('/api/media/upload', {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': blob.type || 'application/octet-stream',
-    },
+    headers,
     body: blob,
   });
   return parseJsonSafe<UploadedMediaResponse>(res);

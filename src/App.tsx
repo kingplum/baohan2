@@ -23,7 +23,12 @@ import {
   submitServerBooking,
   updateServerBookingStatus,
 } from './utils/api';
-import { clearCMSState, loadCMSState, saveCMSState } from './utils/storage';
+import {
+  clearCMSState,
+  loadCMSState,
+  makeUniqueMediaTitle,
+  saveCMSState,
+} from './utils/storage';
 
 interface MediaPickerRequest {
   currentMediaId: string;
@@ -305,10 +310,24 @@ export default function App() {
 
   const handleAddMedia = useCallback(
     (item: MediaItem) => {
-      updateState((prev) => ({
-        ...prev,
-        mediaLibrary: [item, ...prev.mediaLibrary],
-      }));
+      updateState((prev) => {
+        const uniqueTitle = makeUniqueMediaTitle(
+          item.title,
+          prev.mediaLibrary.map((m) => m.title)
+        );
+        const safeItem: MediaItem =
+          uniqueTitle === item.title
+            ? item
+            : {
+                ...item,
+                title: uniqueTitle,
+                alt: item.alt === item.title ? uniqueTitle : item.alt,
+              };
+        return {
+          ...prev,
+          mediaLibrary: [safeItem, ...prev.mediaLibrary],
+        };
+      });
       notify('Đã thêm ảnh mới vào Thư viện Media.');
     },
     [updateState, notify]
