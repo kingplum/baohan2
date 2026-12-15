@@ -3769,7 +3769,17 @@ export function CMSDashboard({
                       : zoneCfg?.mode === 'solid'
                         ? `Màu ${zoneCfg.color || ''}`
                         : zoneCfg?.mode === 'gradient'
-                          ? `Linear ${zoneCfg.gradientAngle ?? 135}°`
+                          ? `${
+                              zoneCfg.gradientType === 'radial'
+                                ? 'Radial'
+                                : zoneCfg.gradientType === 'conic'
+                                  ? 'Angular'
+                                  : 'Linear'
+                            } · ${zoneCfg.gradientStops?.length || 2} điểm${
+                              zoneCfg.gradientType !== 'radial'
+                                ? ` · ${zoneCfg.gradientAngle ?? 90}°`
+                                : ''
+                            }`
                           : `Hình nền (${zoneCfg?.imageRepeat || 'no-repeat'})`;
 
                     return (

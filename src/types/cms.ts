@@ -232,12 +232,23 @@ export type BackgroundPosition =
   | 'bottom left'
   | 'bottom right';
 
+export type GradientType = 'linear' | 'radial' | 'conic';
+
+export interface GradientStop {
+  id: string;
+  color: string;
+  position: number; // 0..100
+  opacity?: number; // 0..100
+}
+
 export interface BackgroundStyleConfig {
   mode: BackgroundMode;
   color?: string;
+  gradientType?: GradientType;
   gradientFrom?: string;
   gradientTo?: string;
   gradientAngle?: number;
+  gradientStops?: GradientStop[];
   imageMediaId?: string;
   imageUrl?: string;
   imageRepeat?: BackgroundRepeat;

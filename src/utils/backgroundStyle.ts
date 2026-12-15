@@ -6,6 +6,8 @@ import type {
   BackgroundSize,
   BackgroundStyleConfig,
   BackgroundZoneKey,
+  GradientStop,
+  GradientType,
   MediaItem,
   SiteSettings,
 } from '../types/cms';
@@ -258,6 +260,70 @@ export function getDefaultZoneSeedColor(
   }
 }
 
+export function getNormalizedGradientStops(
+  config: BackgroundStyleConfig | undefined,
+  fallbackFrom = '#9A6935',
+  fallbackTo = '#A6733F'
+): GradientStop[] {
+  if (config?.gradientStops && Array.isArray(config.gradientStops) && config.gradientStops.length >= 2) {
+    return config.gradientStops.map((stop, idx) => {
+      const pos =
+        typeof stop.position === 'number' && Number.isFinite(stop.position)
+          ? Math.max(0, Math.min(100, Math.round(stop.position)))
+          : idx === 0
+            ? 0
+            : 100;
+      const op =
+        typeof stop.opacity === 'number' && Number.isFinite(stop.opacity)
+          ? Math.max(0, Math.min(100, Math.round(stop.opacity)))
+          : 100;
+      return {
+        id: stop.id || `stop-${idx}`,
+        color: sanitizeHexColor(stop.color, fallbackFrom),
+        position: pos,
+        opacity: op,
+      };
+    });
+  }
+  return [
+    {
+      id: 'stop-start',
+      color: sanitizeHexColor(config?.gradientFrom, fallbackFrom),
+      position: 0,
+      opacity: 100,
+    },
+    {
+      id: 'stop-end',
+      color: sanitizeHexColor(config?.gradientTo, fallbackTo),
+      position: 100,
+      opacity: 100,
+    },
+  ];
+}
+
+export function buildGradientCss(
+  gradientType: GradientType,
+  angle: number,
+  stops: GradientStop[]
+): string {
+  const sorted = [...stops].sort((a, b) => a.position - b.position);
+  const stopList = sorted
+    .map((stop) => {
+      const op = typeof stop.opacity === 'number' ? stop.opacity : 100;
+      const colorToken = op < 100 ? hexToRgba(stop.color, op) : stop.color;
+      return `${colorToken} ${stop.position}%`;
+    })
+    .join(', ');
+
+  if (gradientType === 'radial') {
+    return `radial-gradient(circle at center, ${stopList})`;
+  }
+  if (gradientType === 'conic') {
+    return `conic-gradient(from ${angle}deg at center, ${stopList})`;
+  }
+  return `linear-gradient(${angle}deg, ${stopList})`;
+}
+
 export function resolveBackgroundConfigToStyle(
   config: BackgroundStyleConfig | undefined,
   fallbackStyle: CSSProperties,
@@ -277,15 +343,19 @@ export function resolveBackgroundConfigToStyle(
   }
 
   if (config.mode === 'gradient') {
-    const from = sanitizeHexColor(config.gradientFrom, fallbackColor);
-    const to = sanitizeHexColor(config.gradientTo, '#4A2E14');
-    const rawAngle = typeof config.gradientAngle === 'number' && Number.isFinite(config.gradientAngle)
-      ? config.gradientAngle
-      : 135;
+    const stops = getNormalizedGradientStops(config, fallbackColor, '#4A2E14');
+    const rawAngle =
+      typeof config.gradientAngle === 'number' && Number.isFinite(config.gradientAngle)
+        ? config.gradientAngle
+        : 90;
     const angle = ((Math.round(rawAngle) % 360) + 360) % 360;
+    const gType: GradientType =
+      config.gradientType === 'radial' || config.gradientType === 'conic'
+        ? config.gradientType
+        : 'linear';
     return {
-      backgroundColor: from,
-      backgroundImage: `linear-gradient(${angle}deg, ${from} 0%, ${to} 100%)`,
+      backgroundColor: stops[0]?.color || fallbackColor,
+      backgroundImage: buildGradientCss(gType, angle, stops),
     };
   }
 
