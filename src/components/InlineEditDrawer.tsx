@@ -1,6 +1,12 @@
 import { Image as ImageIcon, X } from 'lucide-react';
-import { HotelCMSState, InlineEditTarget } from '../types/cms';
+import {
+  BackgroundStyleConfig,
+  BackgroundZoneKey,
+  HotelCMSState,
+  InlineEditTarget,
+} from '../types/cms';
 import { resolveMedia } from '../utils/storage';
+import { BackgroundEditor } from './BackgroundEditor';
 import { ResilientImage } from './ResilientImage';
 
 interface InlineEditDrawerProps {
@@ -19,6 +25,27 @@ export function InlineEditDrawer({
   onOpenMediaPicker,
 }: InlineEditDrawerProps) {
   if (!target) return null;
+
+  const updateZoneBackground = (
+    zoneKey: BackgroundZoneKey,
+    nextConfig: BackgroundStyleConfig | undefined
+  ) => {
+    onUpdateState((prev) => {
+      const nextMap = { ...(prev.settings.backgrounds ?? {}) };
+      if (!nextConfig || nextConfig.mode === 'inherit') {
+        delete nextMap[zoneKey];
+      } else {
+        nextMap[zoneKey] = nextConfig;
+      }
+      return {
+        ...prev,
+        settings: {
+          ...prev.settings,
+          backgrounds: nextMap,
+        },
+      };
+    });
+  };
 
   const renderBody = () => {
     if (target.type === 'hero') {
@@ -150,6 +177,18 @@ export function InlineEditDrawer({
               </div>
             ))}
           </div>
+
+          <div className="pt-2 border-t border-neutral-200">
+            <BackgroundEditor
+              zoneKey="heroKeyFacts"
+              title="Màu / Hình nền thanh 4 chữ số Hero"
+              settings={cmsState.settings}
+              mediaLibrary={cmsState.mediaLibrary}
+              onChange={(cfg) => updateZoneBackground('heroKeyFacts', cfg)}
+              onOpenMediaPicker={onOpenMediaPicker}
+              compact
+            />
+          </div>
         </div>
       );
     }
@@ -279,6 +318,18 @@ export function InlineEditDrawer({
                 className="w-full px-3 py-1.5 text-sm border border-neutral-200 rounded-lg"
               />
             </div>
+          </div>
+
+          <div className="pt-2 border-t border-neutral-200">
+            <BackgroundEditor
+              zoneKey="homeAbout"
+              title="Nền section Giới thiệu"
+              settings={cmsState.settings}
+              mediaLibrary={cmsState.mediaLibrary}
+              onChange={(cfg) => updateZoneBackground('homeAbout', cfg)}
+              onOpenMediaPicker={onOpenMediaPicker}
+              compact
+            />
           </div>
         </div>
       );
@@ -640,6 +691,22 @@ export function InlineEditDrawer({
               className="w-full px-3 py-2 text-sm border border-neutral-200 rounded-lg"
             />
           </div>
+
+          <div className="pt-2 border-t border-neutral-200">
+            <BackgroundEditor
+              zoneKey={target.type === 'contact' ? 'footer' : 'homeLocation'}
+              title={
+                target.type === 'contact' ? 'Màu / Hình nền Footer' : 'Nền section Vị trí & Bản đồ'
+              }
+              settings={cmsState.settings}
+              mediaLibrary={cmsState.mediaLibrary}
+              onChange={(cfg) =>
+                updateZoneBackground(target.type === 'contact' ? 'footer' : 'homeLocation', cfg)
+              }
+              onOpenMediaPicker={onOpenMediaPicker}
+              compact
+            />
+          </div>
         </div>
       );
     }
@@ -788,6 +855,18 @@ export function InlineEditDrawer({
               className="w-full px-3 py-2 text-sm border border-neutral-200 rounded-lg"
             />
           </div>
+
+          <div className="pt-2 border-t border-neutral-200">
+            <BackgroundEditor
+              zoneKey="aboutVision"
+              title="Nền section Tầm nhìn & Sứ mệnh"
+              settings={cmsState.settings}
+              mediaLibrary={cmsState.mediaLibrary}
+              onChange={(cfg) => updateZoneBackground('aboutVision', cfg)}
+              onOpenMediaPicker={onOpenMediaPicker}
+              compact
+            />
+          </div>
         </div>
       );
     }
@@ -888,6 +967,18 @@ export function InlineEditDrawer({
               </div>
             ))}
           </div>
+
+          <div className="pt-2 border-t border-neutral-200">
+            <BackgroundEditor
+              zoneKey="aboutDiff"
+              title="Nền section Điểm khác biệt"
+              settings={cmsState.settings}
+              mediaLibrary={cmsState.mediaLibrary}
+              onChange={(cfg) => updateZoneBackground('aboutDiff', cfg)}
+              onOpenMediaPicker={onOpenMediaPicker}
+              compact
+            />
+          </div>
         </div>
       );
     }
@@ -940,6 +1031,18 @@ export function InlineEditDrawer({
           <p className="text-xs text-neutral-500">
             Mở tab “Trang Về chúng tôi” trong Quản trị CMS để thêm/sửa từng cơ sở Bảo Hân 1–10.
           </p>
+
+          <div className="pt-2 border-t border-neutral-200">
+            <BackgroundEditor
+              zoneKey="aboutBranches"
+              title="Nền section Hệ thống 08 cơ sở"
+              settings={cmsState.settings}
+              mediaLibrary={cmsState.mediaLibrary}
+              onChange={(cfg) => updateZoneBackground('aboutBranches', cfg)}
+              onOpenMediaPicker={onOpenMediaPicker}
+              compact
+            />
+          </div>
         </div>
       );
     }

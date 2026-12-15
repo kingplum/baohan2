@@ -2,6 +2,7 @@ import { Calendar, CheckCircle2, Users, X } from 'lucide-react';
 import { FormEvent, useEffect, useState } from 'react';
 import { THEME_PRESETS } from '../data/defaultCmsData';
 import { BookingInquiry, MediaItem, RoomItem, ThemePresetId } from '../types/cms';
+import { sanitizeHexColor } from '../utils/backgroundStyle';
 import { formatVND, resolveMedia } from '../utils/storage';
 import { ResilientImage } from './ResilientImage';
 
@@ -11,6 +12,7 @@ interface BookingModalProps {
   rooms: RoomItem[];
   mediaLibrary: MediaItem[];
   themePreset: ThemePresetId;
+  customPrimaryColor?: string;
   initialRoomId?: string;
   initialPrefill?: { checkIn: string; checkOut: string; guests: number };
   onSubmitBooking: (booking: Omit<BookingInquiry, 'id' | 'status' | 'createdAt'>) => void;
@@ -22,11 +24,16 @@ export function BookingModal({
   rooms,
   mediaLibrary,
   themePreset,
+  customPrimaryColor,
   initialRoomId,
   initialPrefill,
   onSubmitBooking,
 }: BookingModalProps) {
-  const theme = THEME_PRESETS[themePreset];
+  const baseTheme = THEME_PRESETS[themePreset];
+  const theme = {
+    ...baseTheme,
+    primaryHex: sanitizeHexColor(customPrimaryColor, baseTheme.primaryHex),
+  };
   const [selectedRoomId, setSelectedRoomId] = useState(initialRoomId || rooms[0]?.id || '');
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [guestName, setGuestName] = useState('');

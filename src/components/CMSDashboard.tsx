@@ -32,6 +32,8 @@ import { ChangeEvent, DragEvent, useCallback, useEffect, useRef, useState } from
 import { THEME_PRESETS } from '../data/defaultCmsData';
 import {
   AdminProfile,
+  BackgroundStyleConfig,
+  BackgroundZoneKey,
   BookingStatus,
   HotelCMSState,
   LandmarkCategory,
@@ -45,6 +47,14 @@ import {
 } from '../types/cms';
 import { fetchAdminProfile, uploadMediaFile } from '../utils/api';
 import {
+  BACKGROUND_ZONES,
+  DEFAULT_SURFACE_ALT,
+  DEFAULT_SURFACE_LIGHT,
+  getEffectiveThemeColors,
+  normalizeToSixCharHex,
+  resolveZoneBackgroundStyle,
+} from '../utils/backgroundStyle';
+import {
   blobToDataUrl,
   computeMediaUsage,
   formatVND,
@@ -54,6 +64,7 @@ import {
   resolveMedia,
 } from '../utils/storage';
 import { AdminProfileTab } from './AdminProfileTab';
+import { BackgroundEditor } from './BackgroundEditor';
 import { ResilientImage } from './ResilientImage';
 
 export type CMSTabId =
@@ -173,6 +184,34 @@ export function CMSDashboard({
   const [newLangCode, setNewLangCode] = useState('');
   const [newLangLabel, setNewLangLabel] = useState('');
   const [newLangName, setNewLangName] = useState('');
+  const [bgZoneGroup, setBgZoneGroup] = useState<'all' | 'home' | 'chung' | 'subpages'>('all');
+  const [expandedBgZone, setExpandedBgZone] = useState<BackgroundZoneKey | null>('heroKeyFacts');
+
+  const updateZoneBackground = useCallback(
+    (zoneKey: BackgroundZoneKey, nextConfig: BackgroundStyleConfig | undefined) => {
+      onUpdateState((prev) => {
+        const nextMap = { ...(prev.settings.backgrounds ?? {}) };
+        if (!nextConfig || nextConfig.mode === 'inherit') {
+          delete nextMap[zoneKey];
+        } else {
+          nextMap[zoneKey] = nextConfig;
+        }
+        return {
+          ...prev,
+          settings: {
+            ...prev.settings,
+            backgrounds: nextMap,
+          },
+        };
+      });
+    },
+    [onUpdateState]
+  );
+
+  const effectiveColors = getEffectiveThemeColors(cmsState.settings);
+  const customizedZonesCount = Object.values(cmsState.settings.backgrounds ?? {}).filter(
+    (cfg) => cfg && cfg.mode !== 'inherit'
+  ).length;
 
   useEffect(() => {
     if (!adminToken) return;
@@ -734,6 +773,18 @@ export function CMSDashboard({
                           />
                         </div>
                       ))}
+                    </div>
+
+                    <div className="pt-4 border-t border-neutral-200">
+                      <BackgroundEditor
+                        zoneKey="heroKeyFacts"
+                        title="Màu / Hình nền thanh 4 chữ số Hero"
+                        settings={cmsState.settings}
+                        mediaLibrary={cmsState.mediaLibrary}
+                        onChange={(cfg) => updateZoneBackground('heroKeyFacts', cfg)}
+                        onOpenMediaPicker={onOpenMediaPicker}
+                        compact
+                      />
                     </div>
                   </div>
 
@@ -3422,6 +3473,169 @@ export function CMSDashboard({
                   })}
                 </div>
 
+                {/* Master Admin Colors ("Biến chính toàn trang") */}
+                <div className="pt-4 border-t border-neutral-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-neutral-900">
+                        Biến màu chính toàn trang (Mặc định Admin)
+                      </h3>
+                      <p className="text-[11px] text-neutral-500 mt-0.5">
+                        Mọi section/vùng để chế độ “Mặc định Admin” sẽ tự động lấy theo 3 biến màu này.
+                      </p>
+                    </div>
+                    {(cmsState.settings.customPrimaryColor ||
+                      cmsState.settings.customSurfaceLight ||
+                      cmsState.settings.customSurfaceAlt) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onUpdateState((prev) => ({
+                            ...prev,
+                            settings: {
+                              ...prev.settings,
+                              customPrimaryColor: '',
+                              customSurfaceLight: '',
+                              customSurfaceAlt: '',
+                            },
+                          }));
+                          onNotify('Đã đặt lại biến màu chính theo bảng màu mẫu.');
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-medium text-neutral-700 bg-neutral-100 hover:bg-neutral-200 rounded-md"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Đặt lại theo bảng màu mẫu
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                    <div className="p-3 rounded-lg border border-neutral-200 bg-neutral-50/60 space-y-1.5">
+                      <label className="block text-[11px] font-semibold text-neutral-800">
+                        Màu chủ đạo (4 số Hero, Footer, Nút)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={normalizeToSixCharHex(
+                            effectiveColors.primaryHex,
+                            THEME_PRESETS[cmsState.settings.themePreset].primaryHex
+                          )}
+                          onChange={(e) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              settings: {
+                                ...prev.settings,
+                                customPrimaryColor: e.target.value.toUpperCase(),
+                              },
+                            }))
+                          }
+                          className="w-9 h-9 rounded border border-neutral-200 cursor-pointer shrink-0 p-0.5 bg-white"
+                        />
+                        <input
+                          type="text"
+                          value={cmsState.settings.customPrimaryColor || effectiveColors.primaryHex}
+                          onChange={(e) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              settings: {
+                                ...prev.settings,
+                                customPrimaryColor: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder={THEME_PRESETS[cmsState.settings.themePreset].primaryHex}
+                          className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono uppercase border border-neutral-200 rounded-md bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-lg border border-neutral-200 bg-neutral-50/60 space-y-1.5">
+                      <label className="block text-[11px] font-semibold text-neutral-800">
+                        Màu nền sáng chính (Giới thiệu, Dịch vụ...)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={normalizeToSixCharHex(
+                            effectiveColors.surfaceLightHex,
+                            DEFAULT_SURFACE_LIGHT
+                          )}
+                          onChange={(e) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              settings: {
+                                ...prev.settings,
+                                customSurfaceLight: e.target.value.toUpperCase(),
+                              },
+                            }))
+                          }
+                          className="w-9 h-9 rounded border border-neutral-200 cursor-pointer shrink-0 p-0.5 bg-white"
+                        />
+                        <input
+                          type="text"
+                          value={
+                            cmsState.settings.customSurfaceLight || effectiveColors.surfaceLightHex
+                          }
+                          onChange={(e) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              settings: {
+                                ...prev.settings,
+                                customSurfaceLight: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder={DEFAULT_SURFACE_LIGHT}
+                          className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono uppercase border border-neutral-200 rounded-md bg-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-lg border border-neutral-200 bg-neutral-50/60 space-y-1.5">
+                      <label className="block text-[11px] font-semibold text-neutral-800">
+                        Màu nền phụ xen kẽ (Phòng, Vị trí...)
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={normalizeToSixCharHex(
+                            effectiveColors.surfaceAltHex,
+                            DEFAULT_SURFACE_ALT
+                          )}
+                          onChange={(e) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              settings: {
+                                ...prev.settings,
+                                customSurfaceAlt: e.target.value.toUpperCase(),
+                              },
+                            }))
+                          }
+                          className="w-9 h-9 rounded border border-neutral-200 cursor-pointer shrink-0 p-0.5 bg-white"
+                        />
+                        <input
+                          type="text"
+                          value={
+                            cmsState.settings.customSurfaceAlt || effectiveColors.surfaceAltHex
+                          }
+                          onChange={(e) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              settings: {
+                                ...prev.settings,
+                                customSurfaceAlt: e.target.value,
+                              },
+                            }))
+                          }
+                          placeholder={DEFAULT_SURFACE_ALT}
+                          className="flex-1 min-w-0 px-2.5 py-1.5 text-xs font-mono uppercase border border-neutral-200 rounded-md bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-neutral-200">
                   <div>
                     <label className="block text-xs font-medium text-neutral-700 mb-1">
@@ -3471,6 +3685,147 @@ export function CMSDashboard({
                       className="w-full px-3 py-2 text-sm border border-neutral-200 rounded-lg"
                     />
                   </div>
+                </div>
+              </div>
+
+              {/* Per-Section / Per-Region Background Customizer */}
+              <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm font-semibold text-neutral-900 inline-flex items-center gap-2">
+                        <Palette className="w-4 h-4 text-[#A47B48]" />
+                        Tùy biến màu nền & Hình nền từng Section / Vùng
+                      </h3>
+                      <span className="px-2 py-0.5 text-[11px] font-medium rounded-md bg-neutral-100 text-neutral-700 border border-neutral-200">
+                        {customizedZonesCount > 0
+                          ? `Đang tùy biến ${customizedZonesCount}/${BACKGROUND_ZONES.length} vùng`
+                          : 'Tất cả đang dùng biến chính Admin'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-neutral-500 mt-1">
+                      Chọn từng khu vực để đặt màu mã #Hex, chuyển sắc Linear Gradient hoặc Hình nền (tùy chỉnh repeat, size, vị trí và lớp phủ). Để “Mặc định Admin” để tự động đồng bộ theo biến màu toàn trang.
+                    </p>
+                  </div>
+
+                  {customizedZonesCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onUpdateState((prev) => ({
+                          ...prev,
+                          settings: { ...prev.settings, backgrounds: {} },
+                        }));
+                        onNotify('Đã đặt lại nền tất cả các section về biến chính Admin.');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-700 bg-neutral-100 hover:bg-neutral-200 rounded-lg shrink-0"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      Đặt lại tất cả
+                    </button>
+                  )}
+                </div>
+
+                {/* Group Filter */}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      ['all', 'Tất cả'],
+                      ['home', 'Trang chủ'],
+                      ['chung', 'Header & Footer'],
+                      ['subpages', 'Các trang con'],
+                    ] as const
+                  ).map(([gid, glabel]) => (
+                    <button
+                      key={gid}
+                      type="button"
+                      onClick={() => setBgZoneGroup(gid)}
+                      className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors ${
+                        bgZoneGroup === gid
+                          ? 'bg-[#4A2E14] text-white border-[#4A2E14]'
+                          : 'bg-white text-neutral-700 border-neutral-200 hover:bg-neutral-50'
+                      }`}
+                    >
+                      {glabel}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Zones Accordion List */}
+                <div className="divide-y divide-neutral-200 border border-neutral-200 rounded-xl overflow-hidden">
+                  {BACKGROUND_ZONES.filter(
+                    (z) => bgZoneGroup === 'all' || z.group === bgZoneGroup
+                  ).map((zone) => {
+                    const zoneCfg = cmsState.settings.backgrounds?.[zone.key];
+                    const isCustom = Boolean(zoneCfg && zoneCfg.mode !== 'inherit');
+                    const isExpanded = expandedBgZone === zone.key;
+                    const swatchStyle = resolveZoneBackgroundStyle(
+                      zone.key,
+                      cmsState.settings,
+                      cmsState.mediaLibrary
+                    );
+                    const modeBadge = !isCustom
+                      ? 'Biến chính Admin'
+                      : zoneCfg?.mode === 'solid'
+                        ? `Màu ${zoneCfg.color || ''}`
+                        : zoneCfg?.mode === 'gradient'
+                          ? `Linear ${zoneCfg.gradientAngle ?? 135}°`
+                          : `Hình nền (${zoneCfg?.imageRepeat || 'no-repeat'})`;
+
+                    return (
+                      <div key={zone.key} className="bg-white">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExpandedBgZone((prev) => (prev === zone.key ? null : zone.key))
+                          }
+                          className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-neutral-50 transition-colors"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <span
+                              className="w-9 h-6 rounded border border-black/15 shrink-0 shadow-inner"
+                              style={swatchStyle}
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs font-semibold text-neutral-900 truncate">
+                                {zone.label}
+                              </p>
+                              <p className="text-[11px] text-neutral-500 truncate">
+                                {isCustom ? modeBadge : zone.defaultDescription}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`px-2 py-0.5 text-[10px] font-medium rounded border ${
+                                isCustom
+                                  ? 'bg-[#FAF6EE] text-[#583011] border-[#D9C2A0]'
+                                  : 'bg-neutral-50 text-neutral-500 border-neutral-200'
+                              }`}
+                            >
+                              {isCustom ? 'Tùy biến' : 'Mặc định'}
+                            </span>
+                            <span className="text-[11px] font-medium text-[#A47B48]">
+                              {isExpanded ? 'Thu gọn' : 'Chỉnh sửa'}
+                            </span>
+                          </div>
+                        </button>
+
+                        {isExpanded && (
+                          <div className="px-4 pb-4 pt-1 bg-neutral-50/40">
+                            <BackgroundEditor
+                              zoneKey={zone.key}
+                              settings={cmsState.settings}
+                              mediaLibrary={cmsState.mediaLibrary}
+                              onChange={(cfg) => updateZoneBackground(zone.key, cfg)}
+                              onOpenMediaPicker={onOpenMediaPicker}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 

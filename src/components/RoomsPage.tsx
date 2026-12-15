@@ -15,8 +15,11 @@ import {
   Wifi,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { THEME_PRESETS } from '../data/defaultCmsData';
 import { HotelCMSState, InlineEditTarget, SitePageId } from '../types/cms';
+import {
+  getEffectiveThemeColors,
+  resolveZoneBackgroundStyle,
+} from '../utils/backgroundStyle';
 import { resolveMedia } from '../utils/storage';
 import { ResilientImage } from './ResilientImage';
 
@@ -37,7 +40,12 @@ export function RoomsPage({
   onSelectInlineTarget,
   onOpenBooking,
 }: RoomsPageProps) {
-  const theme = THEME_PRESETS[cmsState.settings.themePreset];
+  const theme = getEffectiveThemeColors(cmsState.settings);
+  const roomsCatalogStyle = resolveZoneBackgroundStyle(
+    'roomsCatalog',
+    cmsState.settings,
+    cmsState.mediaLibrary
+  );
 
   const selectedRoom = selectedRoomId
     ? cmsState.rooms.find((r) => r.id === selectedRoomId) || cmsState.rooms[0]
@@ -79,7 +87,10 @@ export function RoomsPage({
     return (
       <div>
         {/* BAND 1: Light Cream Overview + Gallery + Room Specs */}
-        <section className="relative bg-[#FAF6EE] overflow-hidden pt-7 pb-14 md:pt-12 md:pb-20">
+        <section
+          className="relative overflow-hidden pt-7 pb-14 md:pt-12 md:pb-20"
+          style={{ backgroundColor: theme.surfaceLightHex }}
+        >
           {/* Decorative bottom contour waves */}
           <svg
             viewBox="0 0 1440 160"
@@ -540,9 +551,7 @@ export function RoomsPage({
   return (
     <section
       className="border-b border-white/25 py-10 md:py-16 lg:py-20"
-      style={{
-        background: `linear-gradient(135deg, ${theme.primaryHex} 0%, #BA905C 52%, ${theme.primaryHex} 100%)`,
-      }}
+      style={roomsCatalogStyle}
     >
       <div className="max-w-6xl mx-auto px-5 md:px-8">
         <div>

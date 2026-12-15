@@ -1,5 +1,9 @@
 import { ArrowLeft, ArrowRight, Calendar, Clock } from 'lucide-react';
 import { HotelCMSState, SitePageId } from '../types/cms';
+import {
+  getEffectiveThemeColors,
+  resolveZoneBackgroundStyle,
+} from '../utils/backgroundStyle';
 import { resolveMedia } from '../utils/storage';
 import { ResilientImage } from './ResilientImage';
 
@@ -16,6 +20,9 @@ export function NewsPage({
   onNavigatePage,
   onOpenBooking,
 }: NewsPageProps) {
+  const theme = getEffectiveThemeColors(cmsState.settings);
+  const bgStyle = (zone: Parameters<typeof resolveZoneBackgroundStyle>[0]) =>
+    resolveZoneBackgroundStyle(zone, cmsState.settings, cmsState.mediaLibrary);
   const selectedArticle = selectedArticleId
     ? cmsState.newsArticles.find((a) => a.id === selectedArticleId)
     : undefined;
@@ -23,8 +30,11 @@ export function NewsPage({
   if (selectedArticle) {
     const otherArticles = cmsState.newsArticles.filter((a) => a.id !== selectedArticle.id);
     return (
-      <div className="bg-[#FAF6EE]">
-        <div className="bg-[#EFE5D2] border-b border-[#E2D3B8]">
+      <div style={{ backgroundColor: theme.surfaceLightHex }}>
+        <div
+          className="border-b border-[#E2D3B8]"
+          style={{ backgroundColor: theme.surfaceAltHex }}
+        >
           <div className="max-w-4xl mx-auto px-5 md:px-8 py-4 flex flex-wrap items-center justify-between gap-3">
             <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-[#6E5640]">
               <a
@@ -170,7 +180,7 @@ export function NewsPage({
       </section>
 
       {/* News Grid */}
-      <section className="bg-[#FAF6EE] py-14 lg:py-20">
+      <section className="py-14 lg:py-20" style={bgStyle('newsList')}>
         <div className="max-w-6xl mx-auto px-5 md:px-8">
           <div className="mb-8">
             <p className="font-accent italic font-semibold text-lg md:text-xl text-[#583011]">
@@ -240,7 +250,7 @@ export function NewsPage({
       </section>
 
       {/* Guest Testimonials Section */}
-      <section className="bg-[#EFE5D2] py-14 lg:py-20">
+      <section className="py-14 lg:py-20" style={bgStyle('newsTestimonials')}>
         <div className="max-w-6xl mx-auto px-5 md:px-8">
           <div className="mb-8">
             <p className="font-accent italic font-semibold text-lg md:text-xl text-[#583011]">

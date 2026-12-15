@@ -18,6 +18,12 @@ export function loadCMSState(): HotelCMSState {
       settings: {
         ...DEFAULT_CMS_DATA.settings,
         ...(parsed.settings ?? {}),
+        backgrounds:
+          parsed.settings &&
+          parsed.settings.backgrounds &&
+          typeof parsed.settings.backgrounds === 'object'
+            ? parsed.settings.backgrounds
+            : {},
         languages:
           parsed.settings &&
           Array.isArray(parsed.settings.languages) &&
@@ -181,6 +187,13 @@ export function computeMediaUsage(state: HotelCMSState, mediaId: string): string
   state.newsArticles.forEach((art) => {
     if (art.mediaId === mediaId) usages.push(`Tin tức: ${art.title.slice(0, 28)}`);
   });
+  if (state.settings.backgrounds) {
+    Object.entries(state.settings.backgrounds).forEach(([zoneKey, cfg]) => {
+      if (cfg && cfg.mode === 'image' && cfg.imageMediaId === mediaId) {
+        usages.push(`Hình nền khu vực (${zoneKey})`);
+      }
+    });
+  }
   return usages;
 }
 

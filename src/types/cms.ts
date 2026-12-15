@@ -218,10 +218,60 @@ export interface SiteLanguage {
   name: string;
 }
 
+export type BackgroundMode = 'inherit' | 'solid' | 'gradient' | 'image';
+export type BackgroundRepeat = 'no-repeat' | 'repeat' | 'repeat-x' | 'repeat-y';
+export type BackgroundSize = 'cover' | 'contain' | 'auto';
+export type BackgroundPosition =
+  | 'center'
+  | 'top'
+  | 'bottom'
+  | 'left'
+  | 'right'
+  | 'top left'
+  | 'top right'
+  | 'bottom left'
+  | 'bottom right';
+
+export interface BackgroundStyleConfig {
+  mode: BackgroundMode;
+  color?: string;
+  gradientFrom?: string;
+  gradientTo?: string;
+  gradientAngle?: number;
+  imageMediaId?: string;
+  imageUrl?: string;
+  imageRepeat?: BackgroundRepeat;
+  imageSize?: BackgroundSize;
+  imagePosition?: BackgroundPosition;
+  imageOverlayColor?: string;
+  imageOverlayOpacity?: number;
+}
+
+export type BackgroundZoneKey =
+  | 'header'
+  | 'heroKeyFacts'
+  | 'homeAbout'
+  | 'homeRooms'
+  | 'homeServices'
+  | 'homeLocation'
+  | 'homeGallery'
+  | 'roomsCatalog'
+  | 'galleryPage'
+  | 'newsList'
+  | 'newsTestimonials'
+  | 'aboutVision'
+  | 'aboutDiff'
+  | 'aboutBranches'
+  | 'footer';
+
 export interface SiteSettings {
   brandName: string;
   brandSub: string;
   themePreset: ThemePresetId;
+  customPrimaryColor?: string;
+  customSurfaceLight?: string;
+  customSurfaceAlt?: string;
+  backgrounds?: Partial<Record<BackgroundZoneKey, BackgroundStyleConfig>>;
   copyrightText: string;
   languages: SiteLanguage[];
   allowSearchIndexing: boolean;

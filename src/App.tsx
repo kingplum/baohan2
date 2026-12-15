@@ -489,6 +489,7 @@ export default function App() {
         rooms={cmsState.rooms}
         mediaLibrary={cmsState.mediaLibrary}
         themePreset={cmsState.settings.themePreset}
+        customPrimaryColor={cmsState.settings.customPrimaryColor}
         initialRoomId={bookingRoomId}
         initialPrefill={bookingPrefill}
         onSubmitBooking={handleSubmitBooking}

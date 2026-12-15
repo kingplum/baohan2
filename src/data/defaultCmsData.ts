@@ -54,6 +54,10 @@ export const DEFAULT_CMS_DATA: HotelCMSState = {
     brandName: 'BẢO HÂN',
     brandSub: 'HOTEL',
     themePreset: 'indochine_gold',
+    customPrimaryColor: '',
+    customSurfaceLight: '',
+    customSurfaceAlt: '',
+    backgrounds: {},
     copyrightText:
       '© Công ty TNHH Du lịch Khách sạn Bảo Hân · 2026 · Phan Bội Châu, Bãi Cháy, Hạ Long',
     languages: [

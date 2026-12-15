@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { GalleryCategory, GalleryItem, HotelCMSState } from '../types/cms';
+import { resolveZoneBackgroundStyle } from '../utils/backgroundStyle';
 import { resolveMedia } from '../utils/storage';
 import { GallerySliderModal, SliderPhotoItem } from './GallerySliderModal';
 import { ResilientImage } from './ResilientImage';
@@ -76,9 +77,7 @@ export function GalleryPage({ cmsState }: GalleryPageProps) {
   return (
     <section
       className="py-10 md:py-16 lg:py-20"
-      style={{
-        background: 'linear-gradient(180deg, #FAF3E5 0%, #EFE1C6 65%, #E6D2AE 100%)',
-      }}
+      style={resolveZoneBackgroundStyle('galleryPage', cmsState.settings, cmsState.mediaLibrary)}
     >
       <div className="max-w-6xl mx-auto px-5 md:px-8">
         {/* Page Heading */}

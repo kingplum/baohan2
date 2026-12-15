@@ -108,6 +108,12 @@ export function normalizeCmsState(raw: Partial<HotelCMSState> | null | undefined
     settings: {
       ...DEFAULT_CMS_DATA.settings,
       ...(raw.settings ?? {}),
+      backgrounds:
+        raw.settings &&
+        raw.settings.backgrounds &&
+        typeof raw.settings.backgrounds === 'object'
+          ? raw.settings.backgrounds
+          : {},
       languages:
         raw.settings &&
         Array.isArray(raw.settings.languages) &&

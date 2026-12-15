@@ -12,7 +12,6 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { THEME_PRESETS } from '../data/defaultCmsData';
 import {
   BookingInquiry,
   GalleryItem,
@@ -22,6 +21,10 @@ import {
   SiteLanguage,
   SitePageId,
 } from '../types/cms';
+import {
+  getEffectiveThemeColors,
+  resolveZoneBackgroundStyle,
+} from '../utils/backgroundStyle';
 import { resolveMedia } from '../utils/storage';
 import { AboutPage } from './AboutPage';
 import { BrandCrest } from './BrandCrest';
@@ -69,7 +72,9 @@ export function PublicWebsite({
   onOpenBooking,
   onSubmitBooking,
 }: PublicWebsiteProps) {
-  const theme = THEME_PRESETS[cmsState.settings.themePreset];
+  const theme = getEffectiveThemeColors(cmsState.settings);
+  const bgStyle = (zone: Parameters<typeof resolveZoneBackgroundStyle>[0]) =>
+    resolveZoneBackgroundStyle(zone, cmsState.settings, cmsState.mediaLibrary);
   const languages =
     cmsState.settings.languages && cmsState.settings.languages.length > 0
       ? cmsState.settings.languages
@@ -196,7 +201,8 @@ export function PublicWebsite({
         <section
           id="gioi-thieu"
           key="about"
-          className="relative bg-[#FAF6EE] overflow-hidden pt-16 pb-20 lg:pt-24 lg:pb-28"
+          className="relative overflow-hidden pt-16 pb-20 lg:pt-24 lg:pb-28"
+          style={bgStyle('homeAbout')}
         >
           {/* Subtle decorative wave contours at bottom */}
           <svg
@@ -305,7 +311,12 @@ export function PublicWebsite({
 
     if (key === 'rooms') {
       return (
-        <section id="phong-nghi" key="rooms" className="bg-[#EFE5D2] py-16 lg:py-20">
+        <section
+          id="phong-nghi"
+          key="rooms"
+          className="py-16 lg:py-20"
+          style={bgStyle('homeRooms')}
+        >
           <div className="max-w-6xl mx-auto px-5 md:px-8">
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
               <div>
@@ -527,7 +538,12 @@ export function PublicWebsite({
 
     if (key === 'services') {
       return (
-        <section id="dich-vu" key="services" className="bg-[#FAF6EE] py-16 lg:py-20">
+        <section
+          id="dich-vu"
+          key="services"
+          className="py-16 lg:py-20"
+          style={bgStyle('homeServices')}
+        >
           <div className="max-w-6xl mx-auto px-5 md:px-8">
             <div className="mb-8">
               <p className="font-accent italic font-semibold text-lg md:text-xl text-[#583011]">
@@ -599,7 +615,12 @@ export function PublicWebsite({
 
     if (key === 'location') {
       return (
-        <section id="vi-tri" key="location" className="bg-[#EFE5D2] py-16 lg:py-20">
+        <section
+          id="vi-tri"
+          key="location"
+          className="py-16 lg:py-20"
+          style={bgStyle('homeLocation')}
+        >
           <div className="max-w-6xl mx-auto px-5 md:px-8">
             <div className={`relative ${editFrameClass}`}>
               {inlineEditMode && (
@@ -771,7 +792,12 @@ export function PublicWebsite({
 
     if (key === 'gallery') {
       return (
-        <section id="thu-vien" key="gallery" className="bg-[#FAF6EE] py-16">
+        <section
+          id="thu-vien"
+          key="gallery"
+          className="py-16"
+          style={bgStyle('homeGallery')}
+        >
           <div className="max-w-6xl mx-auto px-5 md:px-8">
             <div className="flex items-end justify-between mb-8 gap-4">
               <div>
@@ -831,9 +857,16 @@ export function PublicWebsite({
   };
 
   return (
-    <div id="top" className="min-h-screen bg-[#FAF6EE] text-[#583011] flex flex-col">
+    <div
+      id="top"
+      className="min-h-screen text-[#583011] flex flex-col"
+      style={{ backgroundColor: theme.surfaceLightHex }}
+    >
       {/* Shared Header matching Figma PC & Mobile */}
-      <header className="sticky top-0 z-30 bg-white border-b border-[#EAE2D3]">
+      <header
+        className="sticky top-0 z-30 border-b border-[#EAE2D3]"
+        style={bgStyle('header')}
+      >
         <div className="max-w-6xl mx-auto px-5 md:px-8 h-16 flex items-center justify-between gap-4">
           <a
             href="/"
@@ -975,7 +1008,10 @@ export function PublicWebsite({
         {activePage === 'home' && (
           <>
             {/* Hero Section + Overlapping KPI Bar (full viewport height minus sticky header & count-up bar) */}
-            <section className="relative bg-[#FAF6EE] flex flex-col min-h-[calc(100svh-4rem-1px)]">
+            <section
+              className="relative flex flex-col min-h-[calc(100svh-4rem-1px)]"
+              style={{ backgroundColor: theme.surfaceLightHex }}
+            >
               <div
                 className={`relative flex-1 min-h-[320px] md:min-h-[420px] flex items-center overflow-hidden bg-[#14110E] text-white ${
                   inlineEditMode ? 'ring-2 ring-inset ring-dashed ring-[#A47B48]' : ''
@@ -1035,7 +1071,7 @@ export function PublicWebsite({
                 <div className="relative z-20 shrink-0 w-full md:max-w-4xl md:mx-auto md:-mt-14 md:px-4">
                   <div
                     className="text-white grid grid-cols-2 md:grid-cols-4 md:shadow-xl"
-                    style={{ backgroundColor: theme.primaryHex }}
+                    style={bgStyle('heroKeyFacts')}
                   >
                     {cmsState.keyFacts.map((fact, idx) => (
                       <div
@@ -1102,7 +1138,7 @@ export function PublicWebsite({
       {/* Shared Bronze-Gold Footer matching Figma */}
       <footer
         className="text-white relative"
-        style={{ backgroundColor: theme.primaryHex }}
+        style={bgStyle('footer')}
       >
         {inlineEditMode && (
           <button

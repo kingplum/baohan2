@@ -8,8 +8,11 @@ import {
   Utensils,
 } from 'lucide-react';
 import { FormEvent, useState } from 'react';
-import { THEME_PRESETS } from '../data/defaultCmsData';
 import { DifferentiatorIconKey, HotelCMSState, InlineEditTarget } from '../types/cms';
+import {
+  getEffectiveThemeColors,
+  resolveZoneBackgroundStyle,
+} from '../utils/backgroundStyle';
 import { resolveMedia } from '../utils/storage';
 import { ResilientImage } from './ResilientImage';
 
@@ -44,7 +47,9 @@ export function AboutPage({
   onSelectInlineTarget,
   onOpenBooking,
 }: AboutPageProps) {
-  const theme = THEME_PRESETS[cmsState.settings.themePreset];
+  const theme = getEffectiveThemeColors(cmsState.settings);
+  const bgStyle = (zone: Parameters<typeof resolveZoneBackgroundStyle>[0]) =>
+    resolveZoneBackgroundStyle(zone, cmsState.settings, cmsState.mediaLibrary);
   const { aboutPage } = cmsState;
 
   const [checkIn, setCheckIn] = useState('2026-12-20');
@@ -102,7 +107,10 @@ export function AboutPage({
       </section>
 
       {/* 2. ĐỊNH HƯỚNG — TẦM NHÌN & SỨ MỆNH */}
-      <section className="relative bg-[#FAF6EE] overflow-hidden py-16 lg:py-24">
+      <section
+        className="relative overflow-hidden py-16 lg:py-24"
+        style={bgStyle('aboutVision')}
+      >
         <svg
           viewBox="0 0 1440 160"
           preserveAspectRatio="none"
@@ -217,7 +225,10 @@ export function AboutPage({
         </section>
 
         {/* Điểm khác biệt — TẠI SAO CHỌN CHÚNG TÔI */}
-        <section className="order-1 md:order-2 bg-[#EFE5D2] py-16 lg:py-20">
+        <section
+          className="order-1 md:order-2 py-16 lg:py-20"
+          style={bgStyle('aboutDiff')}
+        >
           <div className="max-w-6xl mx-auto px-5 md:px-8">
             <div className={`relative ${editFrameClass}`}>
               {inlineEditMode && (
@@ -271,7 +282,10 @@ export function AboutPage({
       </div>
 
       {/* 5. HỆ THỐNG KHÁCH SẠN — 08 CƠ SỞ - ĐIỂM DỪNG CHÂN */}
-      <section className="relative bg-[#FAF6EE] overflow-hidden py-16 lg:py-24">
+      <section
+        className="relative overflow-hidden py-16 lg:py-24"
+        style={bgStyle('aboutBranches')}
+      >
         <svg
           viewBox="0 0 1440 160"
           preserveAspectRatio="none"
