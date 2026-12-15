@@ -1,18 +1,11 @@
-import {
-  BedDouble,
-  Edit3,
-  ExternalLink,
-  MapPin,
-  Monitor,
-  Phone,
-  Utensils,
-} from 'lucide-react';
+import { Edit3, ExternalLink, Phone } from 'lucide-react';
 import { FormEvent, useState } from 'react';
-import { DifferentiatorIconKey, HotelCMSState, InlineEditTarget } from '../types/cms';
+import { HotelCMSState, InlineEditTarget } from '../types/cms';
 import {
   getEffectiveThemeColors,
   resolveZoneBackgroundStyle,
 } from '../utils/backgroundStyle';
+import { DifferentiatorIcon } from '../utils/differentiatorIcons';
 import { resolveMedia } from '../utils/storage';
 import { ResilientImage } from './ResilientImage';
 
@@ -24,21 +17,6 @@ interface AboutPageProps {
     roomId?: string,
     prefill?: { checkIn: string; checkOut: string; guests: number }
   ) => void;
-}
-
-function renderDiffIcon(iconKey: DifferentiatorIconKey) {
-  switch (iconKey) {
-    case 'location':
-      return <MapPin className="w-4 h-4" />;
-    case 'room':
-      return <BedDouble className="w-4 h-4" />;
-    case 'dining':
-      return <Utensils className="w-4 h-4" />;
-    case 'conference':
-      return <Monitor className="w-4 h-4" />;
-    default:
-      return <MapPin className="w-4 h-4" />;
-  }
 }
 
 export function AboutPage({
@@ -258,8 +236,13 @@ export function AboutPage({
                     key={item.id}
                     className="bg-[#FAF6EE] border border-[#E4D6BE] p-4 sm:p-6 flex flex-col justify-between"
                   >
-                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#EFE2CC] text-[#A47B48] flex items-center justify-center">
-                      {renderDiffIcon(item.iconKey)}
+                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#EFE2CC] text-[#A47B48] flex items-center justify-center overflow-hidden">
+                      <DifferentiatorIcon
+                        iconKey={item.iconKey}
+                        customIconMediaId={item.customIconMediaId}
+                        mediaLibrary={cmsState.mediaLibrary}
+                        className={item.customIconMediaId ? 'w-5 h-5' : 'w-4 h-4'}
+                      />
                     </div>
 
                     <div className="mt-5 sm:mt-6">
@@ -420,101 +403,114 @@ export function AboutPage({
       </section>
 
       {/* 6. BOTTOM BOOKING BANNER: Đặt phòng — KỲ NGHỈ BÊN VỊNH BẮT ĐẦU TỪ ĐÂY */}
-      <section
-        className={`relative bg-[#1B1914] text-white overflow-hidden py-16 md:py-20 ${
-          inlineEditMode ? 'ring-2 ring-inset ring-dashed ring-[#A47B48]' : ''
-        }`}
-      >
-        <ResilientImage
-          src={bookingMedia?.url}
-          alt={aboutPage.bookingTitle}
-          fallbackTitle={cmsState.settings.brandName}
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-        <div className="absolute inset-0 bg-[#1B1914]/80" />
-
-        {inlineEditMode && (
-          <button
-            type="button"
-            onClick={() => onSelectInlineTarget({ type: 'about_page_booking' })}
-            className="absolute top-4 right-5 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white text-[#4A2E14] rounded shadow-lg hover:bg-[#FAF6EE]"
+      {(() => {
+        const customBookingBg = cmsState.settings.backgrounds?.aboutBooking;
+        const hasCustomBookingBg = Boolean(
+          customBookingBg && customBookingBg.mode && customBookingBg.mode !== 'inherit'
+        );
+        return (
+          <section
+            className={`relative bg-[#1B1914] text-white overflow-hidden py-16 md:py-20 ${
+              inlineEditMode ? 'ring-2 ring-inset ring-dashed ring-[#A47B48]' : ''
+            }`}
+            style={hasCustomBookingBg ? bgStyle('aboutBooking') : undefined}
           >
-            <Edit3 className="w-3.5 h-3.5" />
-            Sửa Banner Đặt phòng
-          </button>
-        )}
+            {!hasCustomBookingBg && (
+              <>
+                <ResilientImage
+                  src={bookingMedia?.url}
+                  alt={aboutPage.bookingTitle}
+                  fallbackTitle={cmsState.settings.brandName}
+                  className="absolute inset-0 w-full h-full object-cover"
+                />
+                <div className="absolute inset-0 bg-[#1B1914]/80" />
+              </>
+            )}
 
-        <div className="relative z-10 max-w-6xl mx-auto px-5 md:px-8">
-          <p className="font-accent italic font-semibold text-lg md:text-xl text-[#E7C697]">
-            {aboutPage.bookingEyebrow}
-          </p>
-          <h2 className="font-display mt-1.5 text-3xl md:text-4xl lg:text-5xl font-semibold uppercase text-white leading-[1.08] whitespace-pre-line max-w-xl text-balance">
-            {aboutPage.bookingTitle}
-          </h2>
-          <div className="w-12 h-px bg-[#A47B48] my-5" />
-
-          {/* Inline Booking Bar */}
-          <form
-            onSubmit={handleQuickBookingSubmit}
-            className="max-w-3xl bg-white text-[#4A2E14] grid grid-cols-2 md:grid-cols-12 shadow-xl overflow-hidden"
-          >
-            <label className="md:col-span-3 px-4 py-3 border-r border-b md:border-b-0 border-[#E5D7C0] block">
-              <span className="block text-[11px] font-semibold text-[#4A2E14]">Nhận phòng</span>
-              <input
-                type="date"
-                value={checkIn}
-                onChange={(e) => setCheckIn(e.target.value)}
-                className="mt-0.5 w-full text-xs text-[#6E5640] bg-transparent focus:outline-none tabular-nums"
-                required
-              />
-            </label>
-
-            <label className="md:col-span-3 px-4 py-3 md:border-r border-b md:border-b-0 border-[#E5D7C0] block">
-              <span className="block text-[11px] font-semibold text-[#4A2E14]">Trả phòng</span>
-              <input
-                type="date"
-                value={checkOut}
-                onChange={(e) => setCheckOut(e.target.value)}
-                className="mt-0.5 w-full text-xs text-[#6E5640] bg-transparent focus:outline-none tabular-nums"
-                required
-              />
-            </label>
-
-            <label className="col-span-2 md:col-span-3 px-4 py-3 border-b md:border-b-0 border-[#E5D7C0] block">
-              <span className="block text-[11px] font-semibold text-[#4A2E14]">Số khách</span>
-              <select
-                value={guests}
-                onChange={(e) => setGuests(Number(e.target.value))}
-                className="mt-0.5 w-full text-xs text-[#6E5640] bg-transparent focus:outline-none tabular-nums"
+            {inlineEditMode && (
+              <button
+                type="button"
+                onClick={() => onSelectInlineTarget({ type: 'about_page_booking' })}
+                className="absolute top-4 right-5 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white text-[#4A2E14] rounded shadow-lg hover:bg-[#FAF6EE]"
               >
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <option key={n} value={n}>
-                    {n} khách
-                  </option>
-                ))}
-              </select>
-            </label>
+                <Edit3 className="w-3.5 h-3.5" />
+                Sửa Banner Đặt phòng
+              </button>
+            )}
 
-            <button
-              type="submit"
-              className="col-span-2 md:col-span-3 py-3.5 md:py-0 px-5 text-xs font-semibold tracking-[0.08em] uppercase text-white transition-colors whitespace-nowrap"
-              style={{ backgroundColor: theme.primaryHex }}
-            >
-              ĐẶT PHÒNG
-            </button>
-          </form>
+            <div className="relative z-10 max-w-6xl mx-auto px-5 md:px-8">
+              <p className="font-accent italic font-semibold text-lg md:text-xl text-[#E7C697]">
+                {aboutPage.bookingEyebrow}
+              </p>
+              <h2 className="font-display mt-1.5 text-3xl md:text-4xl lg:text-5xl font-semibold uppercase text-white leading-[1.08] whitespace-pre-line max-w-xl text-balance">
+                {aboutPage.bookingTitle}
+              </h2>
+              <div className="w-12 h-px bg-[#A47B48] my-5" />
 
-          <p className="text-xs text-white/85 mt-4 tabular-nums">
-            Hoặc gọi hotline{' '}
-            <a
-              href={`tel:${cmsState.contact.phone.replace(/\s+/g, '')}`}
-              className="font-semibold text-white hover:underline"
-            >
-              {cmsState.contact.phone}
-            </a>
-          </p>
-        </div>
-      </section>
+              {/* Inline Booking Bar */}
+              <form
+                onSubmit={handleQuickBookingSubmit}
+                className="max-w-3xl bg-white text-[#4A2E14] grid grid-cols-2 md:grid-cols-12 shadow-xl overflow-hidden"
+              >
+                <label className="md:col-span-3 px-4 py-3 border-r border-b md:border-b-0 border-[#E5D7C0] block">
+                  <span className="block text-[11px] font-semibold text-[#4A2E14]">Nhận phòng</span>
+                  <input
+                    type="date"
+                    value={checkIn}
+                    onChange={(e) => setCheckIn(e.target.value)}
+                    className="mt-0.5 w-full text-xs text-[#6E5640] bg-transparent focus:outline-none tabular-nums"
+                    required
+                  />
+                </label>
+
+                <label className="md:col-span-3 px-4 py-3 md:border-r border-b md:border-b-0 border-[#E5D7C0] block">
+                  <span className="block text-[11px] font-semibold text-[#4A2E14]">Trả phòng</span>
+                  <input
+                    type="date"
+                    value={checkOut}
+                    onChange={(e) => setCheckOut(e.target.value)}
+                    className="mt-0.5 w-full text-xs text-[#6E5640] bg-transparent focus:outline-none tabular-nums"
+                    required
+                  />
+                </label>
+
+                <label className="col-span-2 md:col-span-3 px-4 py-3 border-b md:border-b-0 border-[#E5D7C0] block">
+                  <span className="block text-[11px] font-semibold text-[#4A2E14]">Số khách</span>
+                  <select
+                    value={guests}
+                    onChange={(e) => setGuests(Number(e.target.value))}
+                    className="mt-0.5 w-full text-xs text-[#6E5640] bg-transparent focus:outline-none tabular-nums"
+                  >
+                    {[1, 2, 3, 4, 5, 6].map((n) => (
+                      <option key={n} value={n}>
+                        {n} khách
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <button
+                  type="submit"
+                  className="col-span-2 md:col-span-3 py-3.5 md:py-0 px-5 text-xs font-semibold tracking-[0.08em] uppercase text-white transition-colors whitespace-nowrap"
+                  style={{ backgroundColor: theme.primaryHex }}
+                >
+                  {aboutPage.bookingCtaLabel?.trim() || 'ĐẶT PHÒNG'}
+                </button>
+              </form>
+
+              <p className="text-xs text-white/85 mt-4 tabular-nums">
+                {aboutPage.bookingHotlinePrefix?.trim() || 'Hoặc gọi hotline'}{' '}
+                <a
+                  href={`tel:${cmsState.contact.phone.replace(/\s+/g, '')}`}
+                  className="font-semibold text-white hover:underline"
+                >
+                  {cmsState.contact.phone}
+                </a>
+              </p>
+            </div>
+          </section>
+        );
+      })()}
     </div>
   );
 }

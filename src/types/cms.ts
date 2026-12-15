@@ -34,6 +34,7 @@ export interface RoomItem {
   featuredBadgeBg?: BackgroundStyleConfig;
   featuredBadgeTextColor?: string;
   showOnHome: boolean;
+  seo?: Partial<PageSeoConfig>;
 }
 
 export interface ServiceItem {
@@ -90,6 +91,7 @@ export interface NewsArticle {
   content: string;
   mediaId: string;
   featured?: boolean;
+  seo?: Partial<PageSeoConfig>;
 }
 
 export type BookingStatus = 'pending' | 'confirmed' | 'completed';
@@ -160,7 +162,23 @@ export interface AboutPhotoStripItem {
   mediaId: string;
 }
 
-export type DifferentiatorIconKey = 'location' | 'room' | 'dining' | 'conference';
+export type DifferentiatorIconKey =
+  | 'location'
+  | 'room'
+  | 'dining'
+  | 'conference'
+  | 'waves'
+  | 'star'
+  | 'award'
+  | 'sparkles'
+  | 'coffee'
+  | 'wifi'
+  | 'clock'
+  | 'shield'
+  | 'heart'
+  | 'compass'
+  | 'building'
+  | 'users';
 
 export interface AboutDifferentiator {
   id: string;
@@ -168,6 +186,7 @@ export interface AboutDifferentiator {
   title: string;
   subtitle: string;
   iconKey: DifferentiatorIconKey;
+  customIconMediaId?: string;
 }
 
 export interface HotelBranch {
@@ -201,6 +220,8 @@ export interface AboutPageContent {
   branches: HotelBranch[];
   bookingEyebrow: string;
   bookingTitle: string;
+  bookingCtaLabel?: string;
+  bookingHotlinePrefix?: string;
   bookingMediaId: string;
 }
 
@@ -281,7 +302,17 @@ export type BackgroundZoneKey =
   | 'aboutVision'
   | 'aboutDiff'
   | 'aboutBranches'
+  | 'aboutBooking'
   | 'footer';
+
+export interface PageSeoConfig {
+  title: string;
+  description: string;
+  ogTitle?: string;
+  ogDescription?: string;
+  ogImageMediaId?: string;
+  ogImageUrl?: string;
+}
 
 export interface SiteSettings {
   brandName: string;
@@ -291,6 +322,7 @@ export interface SiteSettings {
   customSurfaceLight?: string;
   customSurfaceAlt?: string;
   backgrounds?: Partial<Record<BackgroundZoneKey, BackgroundStyleConfig>>;
+  pageSeo?: Partial<Record<SitePageId, PageSeoConfig>>;
   copyrightText: string;
   languages: SiteLanguage[];
   allowSearchIndexing: boolean;

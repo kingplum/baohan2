@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   Globe,
+  GripVertical,
   Image as ImageIcon,
   LayoutGrid,
   LayoutList,
@@ -35,6 +36,7 @@ import {
   BackgroundStyleConfig,
   BackgroundZoneKey,
   BookingStatus,
+  DifferentiatorIconKey,
   HotelCMSState,
   LandmarkCategory,
   MediaCategory,
@@ -56,6 +58,10 @@ import {
   resolveZoneBackgroundStyle,
 } from '../utils/backgroundStyle';
 import {
+  DIFFERENTIATOR_ICON_OPTIONS,
+  DifferentiatorIcon,
+} from '../utils/differentiatorIcons';
+import {
   blobToDataUrl,
   computeMediaUsage,
   formatVND,
@@ -67,6 +73,7 @@ import {
 } from '../utils/storage';
 import { AdminProfileTab } from './AdminProfileTab';
 import { BackgroundEditor } from './BackgroundEditor';
+import { PageSeoPanel } from './PageSeoPanel';
 import { ResilientImage } from './ResilientImage';
 
 export type CMSTabId =
@@ -156,7 +163,13 @@ export function CMSDashboard({
 
   // Rooms
   const [roomSearch, setRoomSearch] = useState('');
+  const [roomFilterMode, setRoomFilterMode] = useState<'all' | 'home'>('all');
   const [selectedRoomId, setSelectedRoomId] = useState<string>(cmsState.rooms[0]?.id || '');
+  const [draggedRoomId, setDraggedRoomId] = useState<string | null>(null);
+  const [roomDropTarget, setRoomDropTarget] = useState<{
+    id: string;
+    pos: 'before' | 'after';
+  } | null>(null);
 
   // Services
   const [selectedServiceId, setSelectedServiceId] = useState<string>(
@@ -462,10 +475,30 @@ export function CMSDashboard({
     if (importJsonRef.current) importJsonRef.current.value = '';
   };
 
-  const activeRoom = cmsState.rooms.find((r) => r.id === selectedRoomId) ?? cmsState.rooms[0];
-  const filteredRooms = cmsState.rooms.filter((r) =>
-    r.name.toLowerCase().includes(roomSearch.trim().toLowerCase())
+  const reorderRoom = useCallback(
+    (draggedId: string, targetId: string, position: 'before' | 'after') => {
+      if (!draggedId || !targetId || draggedId === targetId) return;
+      onUpdateState((prev) => {
+        const fromIdx = prev.rooms.findIndex((r) => r.id === draggedId);
+        if (fromIdx === -1) return prev;
+        const next = [...prev.rooms];
+        const [moved] = next.splice(fromIdx, 1);
+        const targetIdx = next.findIndex((r) => r.id === targetId);
+        if (targetIdx === -1) return prev;
+        const insertIdx = position === 'before' ? targetIdx : targetIdx + 1;
+        next.splice(insertIdx, 0, moved);
+        return { ...prev, rooms: next };
+      });
+    },
+    [onUpdateState]
   );
+
+  const activeRoom = cmsState.rooms.find((r) => r.id === selectedRoomId) ?? cmsState.rooms[0];
+  const filteredRooms = cmsState.rooms.filter((r) => {
+    const matchHome = roomFilterMode === 'all' || Boolean(r.showOnHome);
+    const matchSearch = r.name.toLowerCase().includes(roomSearch.trim().toLowerCase());
+    return matchHome && matchSearch;
+  });
 
   const activeService =
     cmsState.services.find((s) => s.id === selectedServiceId) ?? cmsState.services[0];
@@ -1271,67 +1304,202 @@ export function CMSDashboard({
                       className="w-full pl-8 pr-3 py-1.5 text-xs bg-neutral-50 border border-neutral-200 rounded-lg"
                     />
                   </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="inline-flex items-center gap-1 p-0.5 bg-neutral-100 rounded-lg">
+                      <button
+                        type="button"
+                        onClick={() => setRoomFilterMode('all')}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
+                          roomFilterMode === 'all'
+                            ? 'bg-white text-neutral-900 shadow-xs'
+                            : 'text-neutral-600 hover:text-neutral-900'
+                        }`}
+                      >
+                        Tất cả ({cmsState.rooms.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setRoomFilterMode('home')}
+                        className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition-colors ${
+                          roomFilterMode === 'home'
+                            ? 'bg-white text-[#A47B48] shadow-xs'
+                            : 'text-neutral-600 hover:text-neutral-900'
+                        }`}
+                      >
+                        Trang chủ ({cmsState.rooms.filter((r) => r.showOnHome).length})
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-neutral-500">
+                    {roomSearch.trim()
+                      ? 'Xóa từ khóa tìm kiếm để kéo thả sắp xếp thứ tự phòng.'
+                      : 'Kéo thả hoặc dùng mũi tên để sắp xếp thứ tự hiển thị ở Trang chủ & Danh sách phòng.'}
+                  </p>
                 </div>
 
                 <div className="divide-y divide-neutral-100 max-h-[540px] overflow-y-auto">
-                  {filteredRooms.map((room) => {
-                    const cover = resolveMedia(cmsState.mediaLibrary, room.coverMediaId);
-                    const isSel = activeRoom?.id === room.id;
-                    return (
-                      <div
-                        key={room.id}
-                        className={`p-3.5 flex items-center gap-3 ${
-                          isSel ? 'bg-[#FAF6EE]' : 'hover:bg-neutral-50'
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setSelectedRoomId(room.id)}
-                          className="flex items-center gap-3 min-w-0 flex-1 text-left"
-                        >
-                          <div className="w-14 h-11 rounded overflow-hidden border border-neutral-200 shrink-0">
-                            <ResilientImage
-                              src={cover?.url}
-                              alt={room.name}
-                              className="w-full h-full object-cover"
-                            />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <p
-                              className={`text-xs font-semibold truncate ${
-                                isSel ? 'text-[#A47B48]' : 'text-neutral-900'
-                              }`}
-                            >
-                              {room.name}
-                            </p>
-                            <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums truncate">
-                              {room.shortSpec} · {formatVND(room.pricePerNight)}
-                            </p>
-                          </div>
-                        </button>
-                        <label
-                          title="Tick chọn để hiện ở Trang chủ"
-                          className="flex flex-col items-center gap-0.5 shrink-0 cursor-pointer pl-1"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={Boolean(room.showOnHome)}
-                            onChange={(e) =>
-                              onUpdateState((prev) => ({
-                                ...prev,
-                                rooms: prev.rooms.map((r) =>
-                                  r.id === room.id ? { ...r, showOnHome: e.target.checked } : r
-                                ),
-                              }))
+                  {filteredRooms.length === 0 ? (
+                    <div className="p-6 text-center text-xs text-neutral-500">
+                      Không có hạng phòng phù hợp.
+                    </div>
+                  ) : (
+                    filteredRooms.map((room, idx) => {
+                      const cover = resolveMedia(cmsState.mediaLibrary, room.coverMediaId);
+                      const isSel = activeRoom?.id === room.id;
+                      const canDrag = !roomSearch.trim();
+                      const isBeingDragged = draggedRoomId === room.id;
+                      const isDropBefore =
+                        roomDropTarget?.id === room.id &&
+                        roomDropTarget.pos === 'before' &&
+                        draggedRoomId !== room.id;
+                      const isDropAfter =
+                        roomDropTarget?.id === room.id &&
+                        roomDropTarget.pos === 'after' &&
+                        draggedRoomId !== room.id;
+
+                      return (
+                        <div
+                          key={room.id}
+                          draggable={canDrag}
+                          onDragStart={(e) => {
+                            if (!canDrag) return;
+                            setDraggedRoomId(room.id);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', room.id);
+                          }}
+                          onDragOver={(e) => {
+                            if (!canDrag || !draggedRoomId || draggedRoomId === room.id) return;
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const pos: 'before' | 'after' =
+                              e.clientY < rect.top + rect.height / 2 ? 'before' : 'after';
+                            setRoomDropTarget((prev) =>
+                              prev && prev.id === room.id && prev.pos === pos
+                                ? prev
+                                : { id: room.id, pos }
+                            );
+                          }}
+                          onDragLeave={(e) => {
+                            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                              setRoomDropTarget((prev) => (prev?.id === room.id ? null : prev));
                             }
-                            aria-label={`Hiện ${room.name} ở Trang chủ`}
-                            className="w-4 h-4 accent-[#A47B48] rounded cursor-pointer"
-                          />
-                          <span className="text-[10px] text-neutral-500">Trang chủ</span>
-                        </label>
-                      </div>
-                    );
-                  })}
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (!canDrag) return;
+                            const sourceId =
+                              draggedRoomId || e.dataTransfer.getData('text/plain');
+                            const pos = roomDropTarget?.id === room.id ? roomDropTarget.pos : 'before';
+                            if (sourceId && sourceId !== room.id) {
+                              reorderRoom(sourceId, room.id, pos);
+                            }
+                            setDraggedRoomId(null);
+                            setRoomDropTarget(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedRoomId(null);
+                            setRoomDropTarget(null);
+                          }}
+                          className={`relative p-3 flex items-center gap-2 transition-colors ${
+                            isSel ? 'bg-[#FAF6EE]' : 'hover:bg-neutral-50'
+                          } ${isBeingDragged ? 'opacity-45 bg-neutral-100' : ''} ${
+                            isDropBefore ? 'border-t-2 border-t-[#A47B48]' : ''
+                          } ${isDropAfter ? 'border-b-2 border-b-[#A47B48]' : ''}`}
+                        >
+                          {canDrag && (
+                            <div className="flex flex-col items-center gap-0.5 shrink-0 select-none">
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const prevRoom = filteredRooms[idx - 1];
+                                  if (prevRoom) reorderRoom(room.id, prevRoom.id, 'before');
+                                }}
+                                aria-label={`Đưa ${room.name} lên trên`}
+                                className="p-0.5 text-neutral-400 hover:text-[#4A2E14] disabled:opacity-25 disabled:cursor-not-allowed"
+                                title="Lên trên"
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <span
+                                className="cursor-grab active:cursor-grabbing text-neutral-400 hover:text-[#A47B48] py-0.5"
+                                title="Kéo thả để đổi vị trí"
+                              >
+                                <GripVertical className="w-3.5 h-3.5" />
+                              </span>
+                              <button
+                                type="button"
+                                disabled={idx === filteredRooms.length - 1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const nextRoom = filteredRooms[idx + 1];
+                                  if (nextRoom) reorderRoom(room.id, nextRoom.id, 'after');
+                                }}
+                                aria-label={`Đưa ${room.name} xuống dưới`}
+                                className="p-0.5 text-neutral-400 hover:text-[#4A2E14] disabled:opacity-25 disabled:cursor-not-allowed"
+                                title="Xuống dưới"
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                            </div>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => setSelectedRoomId(room.id)}
+                            className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                          >
+                            <div className="relative w-14 h-11 rounded overflow-hidden border border-neutral-200 shrink-0">
+                              <ResilientImage
+                                src={cover?.url}
+                                alt={room.name}
+                                className="w-full h-full object-cover"
+                              />
+                              <span className="absolute top-0.5 left-0.5 px-1 py-px text-[9px] font-semibold tabular-nums bg-black/65 text-white rounded-xs leading-none">
+                                {idx + 1}
+                              </span>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`text-xs font-semibold truncate ${
+                                  isSel ? 'text-[#A47B48]' : 'text-neutral-900'
+                                }`}
+                              >
+                                {room.name}
+                              </p>
+                              <p className="text-[11px] text-neutral-500 mt-0.5 tabular-nums truncate">
+                                {room.shortSpec} · {formatVND(room.pricePerNight)}
+                              </p>
+                            </div>
+                          </button>
+
+                          <label
+                            title="Tick chọn để hiện ở Trang chủ"
+                            onClick={(e) => e.stopPropagation()}
+                            className="flex flex-col items-center gap-0.5 shrink-0 cursor-pointer pl-1"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={Boolean(room.showOnHome)}
+                              onChange={(e) =>
+                                onUpdateState((prev) => ({
+                                  ...prev,
+                                  rooms: prev.rooms.map((r) =>
+                                    r.id === room.id ? { ...r, showOnHome: e.target.checked } : r
+                                  ),
+                                }))
+                              }
+                              aria-label={`Hiện ${room.name} ở Trang chủ`}
+                              className="w-4 h-4 accent-[#A47B48] rounded cursor-pointer"
+                            />
+                            <span className="text-[10px] text-neutral-500">Trang chủ</span>
+                          </label>
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
               </div>
 
@@ -3159,7 +3327,7 @@ export function CMSDashboard({
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
-                    1. Hero & Banner Đặt phòng
+                    1. Hero đầu trang
                   </h3>
                   <div className="aspect-[16/8] rounded-lg overflow-hidden border border-neutral-200">
                     <ResilientImage
@@ -3319,8 +3487,95 @@ export function CMSDashboard({
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-neutral-100">
                   {cmsState.aboutPage.differentiators.map((diff, idx) => (
-                    <div key={diff.id} className="p-3 border border-neutral-200 rounded-lg space-y-2">
-                      <span className="text-[11px] font-semibold text-[#A47B48]">{diff.index}</span>
+                    <div key={diff.id} className="p-3 border border-neutral-200 rounded-lg space-y-2.5 bg-white">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <div className="w-8 h-8 rounded-full bg-[#EFE2CC] text-[#A47B48] flex items-center justify-center shrink-0 overflow-hidden">
+                            <DifferentiatorIcon
+                              iconKey={diff.iconKey}
+                              customIconMediaId={diff.customIconMediaId}
+                              mediaLibrary={cmsState.mediaLibrary}
+                              className={diff.customIconMediaId ? 'w-5 h-5' : 'w-4 h-4'}
+                            />
+                          </div>
+                          <span className="text-[11px] font-semibold text-[#A47B48]">
+                            {diff.index}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenMediaPicker(diff.customIconMediaId || '', (newId) =>
+                                onUpdateState((prev) => ({
+                                  ...prev,
+                                  aboutPage: {
+                                    ...prev.aboutPage,
+                                    differentiators: prev.aboutPage.differentiators.map((d, i) =>
+                                      i === idx ? { ...d, customIconMediaId: newId } : d
+                                    ),
+                                  },
+                                }))
+                              )
+                            }
+                            className="px-2 py-1 text-[10px] font-medium border border-neutral-200 rounded bg-neutral-50 hover:bg-neutral-100 text-neutral-700"
+                            title="Chọn ảnh icon từ thư viện Media"
+                          >
+                            Ảnh icon
+                          </button>
+                          {diff.customIconMediaId && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateState((prev) => ({
+                                  ...prev,
+                                  aboutPage: {
+                                    ...prev.aboutPage,
+                                    differentiators: prev.aboutPage.differentiators.map((d, i) =>
+                                      i === idx ? { ...d, customIconMediaId: undefined } : d
+                                    ),
+                                  },
+                                }))
+                              }
+                              className="p-1 text-neutral-500 hover:text-red-600 rounded border border-neutral-200 hover:bg-red-50"
+                              title="Xóa ảnh icon để dùng icon vector"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <select
+                        value={diff.iconKey}
+                        onChange={(e) =>
+                          onUpdateState((prev) => ({
+                            ...prev,
+                            aboutPage: {
+                              ...prev.aboutPage,
+                              differentiators: prev.aboutPage.differentiators.map((d, i) =>
+                                i === idx
+                                  ? {
+                                      ...d,
+                                      iconKey: e.target.value as DifferentiatorIconKey,
+                                      customIconMediaId: undefined,
+                                    }
+                                  : d
+                              ),
+                            },
+                          }))
+                        }
+                        className="w-full px-2 py-1.5 text-xs border border-neutral-200 rounded bg-neutral-50 text-neutral-700"
+                        aria-label={`Chọn icon cho mục ${diff.index}`}
+                      >
+                        {DIFFERENTIATOR_ICON_OPTIONS.map((opt) => (
+                          <option key={opt.key} value={opt.key}>
+                            Icon: {opt.label}
+                          </option>
+                        ))}
+                      </select>
+
                       <input
                         type="text"
                         value={diff.title}
@@ -3335,7 +3590,7 @@ export function CMSDashboard({
                             },
                           }))
                         }
-                        className="w-full px-2 py-1 text-xs font-semibold border border-neutral-200 rounded"
+                        className="w-full px-2 py-1.5 text-xs font-semibold border border-neutral-200 rounded"
                       />
                       <input
                         type="text"
@@ -3351,7 +3606,7 @@ export function CMSDashboard({
                             },
                           }))
                         }
-                        className="w-full px-2 py-1 text-xs border border-neutral-200 rounded"
+                        className="w-full px-2 py-1.5 text-xs border border-neutral-200 rounded"
                       />
                     </div>
                   ))}
@@ -3485,6 +3740,150 @@ export function CMSDashboard({
                       </div>
                     </div>
                   ))}
+                </div>
+              </div>
+
+              {/* 5. Bottom Booking Banner */}
+              <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-5">
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
+                    5. Section Đặt phòng (Cuối trang)
+                  </h3>
+                  <p className="text-xs text-neutral-500 mt-1">
+                    Chỉnh sửa dòng dẫn, tiêu đề, chữ nút đặt phòng, chữ hotline và hình nền / màu nền của banner đặt phòng.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  {/* Left: Text fields */}
+                  <div className="lg:col-span-6 space-y-3.5">
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-700 mb-1">
+                        Dòng dẫn (chữ nghiêng phía trên)
+                      </label>
+                      <input
+                        type="text"
+                        value={cmsState.aboutPage.bookingEyebrow}
+                        onChange={(e) =>
+                          onUpdateState((prev) => ({
+                            ...prev,
+                            aboutPage: { ...prev.aboutPage, bookingEyebrow: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg"
+                        placeholder="Đặt phòng"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-700 mb-1">
+                        Tiêu đề chính (nhấn Enter để xuống dòng)
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={cmsState.aboutPage.bookingTitle}
+                        onChange={(e) =>
+                          onUpdateState((prev) => ({
+                            ...prev,
+                            aboutPage: { ...prev.aboutPage, bookingTitle: e.target.value },
+                          }))
+                        }
+                        className="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg"
+                        placeholder={'KỲ NGHỈ BÊN VỊNH\nBẮT ĐẦU TỪ ĐÂY'}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-700 mb-1">
+                          Chữ trên nút đặt phòng
+                        </label>
+                        <input
+                          type="text"
+                          value={cmsState.aboutPage.bookingCtaLabel ?? 'ĐẶT PHÒNG'}
+                          onChange={(e) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              aboutPage: { ...prev.aboutPage, bookingCtaLabel: e.target.value },
+                            }))
+                          }
+                          className="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg"
+                          placeholder="ĐẶT PHÒNG"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-700 mb-1">
+                          Chữ dẫn trước số Hotline
+                        </label>
+                        <input
+                          type="text"
+                          value={cmsState.aboutPage.bookingHotlinePrefix ?? 'Hoặc gọi hotline'}
+                          onChange={(e) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              aboutPage: {
+                                ...prev.aboutPage,
+                                bookingHotlinePrefix: e.target.value,
+                              },
+                            }))
+                          }
+                          className="w-full px-3 py-2 text-xs border border-neutral-200 rounded-lg"
+                          placeholder="Hoặc gọi hotline"
+                        />
+                      </div>
+                    </div>
+
+                    <p className="text-[11px] text-neutral-500">
+                      Số hotline hiển thị theo mục Thông tin Liên hệ:{' '}
+                      <strong className="text-neutral-700 tabular-nums">
+                        {cmsState.contact.phone}
+                      </strong>
+                    </p>
+                  </div>
+
+                  {/* Right: Background Image + Advanced BackgroundEditor */}
+                  <div className="lg:col-span-6 space-y-4">
+                    <div className="space-y-2">
+                      <label className="block text-xs font-medium text-neutral-700">
+                        Ảnh nền Banner mặc định
+                      </label>
+                      <div className="aspect-[16/7] rounded-lg overflow-hidden border border-neutral-200 bg-[#1B1914]">
+                        <ResilientImage
+                          src={
+                            resolveMedia(cmsState.mediaLibrary, cmsState.aboutPage.bookingMediaId)
+                              ?.url
+                          }
+                          alt={cmsState.aboutPage.bookingTitle}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenMediaPicker(cmsState.aboutPage.bookingMediaId, (newId) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              aboutPage: { ...prev.aboutPage, bookingMediaId: newId },
+                            }))
+                          )
+                        }
+                        className="w-full py-2 text-xs font-medium bg-[#4A2E14] text-white rounded-lg hover:bg-[#A47B48]"
+                      >
+                        Đổi ảnh nền Banner Đặt phòng
+                      </button>
+                    </div>
+
+                    <BackgroundEditor
+                      zoneKey="aboutBooking"
+                      title="Tùy biến màu nền / Gradient / Hình nền (nâng cao)"
+                      settings={cmsState.settings}
+                      mediaLibrary={cmsState.mediaLibrary}
+                      onChange={(cfg) => updateZoneBackground('aboutBooking', cfg)}
+                      onOpenMediaPicker={onOpenMediaPicker}
+                      compact
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -4010,6 +4409,13 @@ export function CMSDashboard({
                   })}
                 </div>
               </div>
+
+              <PageSeoPanel
+                cmsState={cmsState}
+                onUpdateState={onUpdateState}
+                onOpenMediaPicker={onOpenMediaPicker}
+                onNotify={onNotify}
+              />
 
               <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">

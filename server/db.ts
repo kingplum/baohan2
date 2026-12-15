@@ -114,6 +114,12 @@ export function normalizeCmsState(raw: Partial<HotelCMSState> | null | undefined
         typeof raw.settings.backgrounds === 'object'
           ? raw.settings.backgrounds
           : {},
+      pageSeo:
+        raw.settings &&
+        raw.settings.pageSeo &&
+        typeof raw.settings.pageSeo === 'object'
+          ? raw.settings.pageSeo
+          : {},
       languages:
         raw.settings &&
         Array.isArray(raw.settings.languages) &&

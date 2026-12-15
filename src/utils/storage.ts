@@ -24,6 +24,12 @@ export function loadCMSState(): HotelCMSState {
           typeof parsed.settings.backgrounds === 'object'
             ? parsed.settings.backgrounds
             : {},
+        pageSeo:
+          parsed.settings &&
+          parsed.settings.pageSeo &&
+          typeof parsed.settings.pageSeo === 'object'
+            ? parsed.settings.pageSeo
+            : {},
         languages:
           parsed.settings &&
           Array.isArray(parsed.settings.languages) &&
@@ -199,9 +205,13 @@ export function computeMediaUsage(state: HotelCMSState, mediaId: string): string
   state.aboutPage.photoStrip.forEach((p) => {
     if (p.mediaId === mediaId) usages.push(`Ảnh Về chúng tôi: ${p.label}`);
   });
+  state.aboutPage.differentiators.forEach((d) => {
+    if (d.customIconMediaId === mediaId) usages.push(`Icon Điểm khác biệt: ${d.title}`);
+  });
   state.rooms.forEach((room) => {
     if (room.coverMediaId === mediaId) usages.push(`Ảnh bìa: ${room.name}`);
     else if (room.galleryMediaIds.includes(mediaId)) usages.push(`Bộ sưu tập: ${room.name}`);
+    if (room.seo?.ogImageMediaId === mediaId) usages.push(`Ảnh SEO (OG): ${room.name}`);
   });
   state.services.forEach((srv) => {
     if (srv.mediaId === mediaId) usages.push(`Dịch vụ: ${srv.title}`);
@@ -213,7 +223,17 @@ export function computeMediaUsage(state: HotelCMSState, mediaId: string): string
   });
   state.newsArticles.forEach((art) => {
     if (art.mediaId === mediaId) usages.push(`Tin tức: ${art.title.slice(0, 28)}`);
+    if (art.seo?.ogImageMediaId === mediaId) {
+      usages.push(`Ảnh SEO (OG) tin tức: ${art.title.slice(0, 24)}`);
+    }
   });
+  if (state.settings.pageSeo) {
+    Object.entries(state.settings.pageSeo).forEach(([pageKey, seoCfg]) => {
+      if (seoCfg && seoCfg.ogImageMediaId === mediaId) {
+        usages.push(`Ảnh SEO (OG) trang (${pageKey})`);
+      }
+    });
+  }
   if (state.settings.backgrounds) {
     Object.entries(state.settings.backgrounds).forEach(([zoneKey, cfg]) => {
       if (cfg && cfg.mode === 'image' && cfg.imageMediaId === mediaId) {

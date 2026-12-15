@@ -20,6 +20,7 @@ import {
   updateBookingStatus,
 } from './server/db.ts';
 import type { AdminProfile, BookingStatus, HotelCMSState } from './src/types/cms.ts';
+import { buildHotelJsonLd, injectSeoIntoHtml, resolveSeoForPath } from './src/utils/seo.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
@@ -299,30 +300,34 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
-  // Short-lived cache for search indexing flag so /robots.txt & X-Robots-Tag stay fast and always fresh
-  let indexingCache: { allow: boolean; expiresAt: number } | null = null;
-  const INDEXING_CACHE_TTL_MS = 5000;
+  // Short-lived cache for public CMS so /robots.txt, X-Robots-Tag, and SSR SEO injection stay fast and fresh
+  let cmsCache: { cms: HotelCMSState; expiresAt: number } | null = null;
+  const CMS_CACHE_TTL_MS = 5000;
 
-  async function isSearchIndexingAllowed(): Promise<boolean> {
+  async function getCachedPublicCms(): Promise<HotelCMSState | null> {
     const now = Date.now();
-    if (indexingCache && now < indexingCache.expiresAt) {
-      return indexingCache.allow;
+    if (cmsCache && now < cmsCache.expiresAt) {
+      return cmsCache.cms;
     }
     try {
       const cms = await getPublicCms();
-      const allow = Boolean(cms.settings?.allowSearchIndexing);
-      indexingCache = { allow, expiresAt: now + INDEXING_CACHE_TTL_MS };
-      return allow;
+      cmsCache = { cms, expiresAt: now + CMS_CACHE_TTL_MS };
+      return cms;
     } catch {
-      return false;
+      return null;
     }
   }
 
-  function invalidateIndexingCache(nextAllow?: boolean): void {
-    if (typeof nextAllow === 'boolean') {
-      indexingCache = { allow: nextAllow, expiresAt: Date.now() + INDEXING_CACHE_TTL_MS };
+  async function isSearchIndexingAllowed(): Promise<boolean> {
+    const cms = await getCachedPublicCms();
+    return Boolean(cms?.settings?.allowSearchIndexing);
+  }
+
+  function invalidateCmsCache(nextCms?: HotelCMSState): void {
+    if (nextCms) {
+      cmsCache = { cms: nextCms, expiresAt: Date.now() + CMS_CACHE_TTL_MS };
     } else {
-      indexingCache = null;
+      cmsCache = null;
     }
   }
 
@@ -569,7 +574,7 @@ async function startServer(): Promise<void> {
         return;
       }
       const saved = await saveCmsDocument(body);
-      invalidateIndexingCache(Boolean(saved.settings?.allowSearchIndexing));
+      invalidateCmsCache(saved);
       res.json(saved);
     } catch (err) {
       console.error('PUT /api/cms failed:', err);
@@ -581,7 +586,7 @@ async function startServer(): Promise<void> {
   app.post('/api/cms/reset', requireAdmin, async (_req, res) => {
     try {
       const resetState = await resetCmsDocument();
-      invalidateIndexingCache(Boolean(resetState.settings?.allowSearchIndexing));
+      invalidateCmsCache(resetState);
       res.json(resetState);
     } catch (err) {
       console.error('POST /api/cms/reset failed:', err);
@@ -717,9 +722,21 @@ async function startServer(): Promise<void> {
       }
       try {
         const isAdminPath = req.path === '/admin' || req.path.startsWith('/admin/');
-        const allow = !isAdminPath && (await isSearchIndexingAllowed());
+        const cms = await getCachedPublicCms();
+        const allow = !isAdminPath && Boolean(cms?.settings?.allowSearchIndexing);
         const robotsValue = allow ? 'index, follow' : 'noindex, nofollow, noarchive';
         const html = await fs.promises.readFile(indexHtml, 'utf8');
+        if (cms) {
+          const envOrigin = process.env.APP_URL?.trim().replace(/\/+$/, '');
+          const host = req.get('host');
+          const origin = envOrigin || (host ? `${req.protocol}://${host}` : '');
+          const seo = resolveSeoForPath(cms, req.path, origin);
+          const jsonLd = !isAdminPath ? buildHotelJsonLd(cms, origin) : undefined;
+          const injected = injectSeoIntoHtml(html, seo, robotsValue, jsonLd);
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.send(injected);
+          return;
+        }
         const robotsMetaTag = `<meta name="robots" content="${robotsValue}" />`;
         const injected = html.includes('name="robots"')
           ? html.replace(/<meta\s+name="robots"[^>]*>/i, robotsMetaTag)

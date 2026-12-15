@@ -14,6 +14,7 @@ import type {
 
 export type ZoneDefaultKind =
   | 'white'
+  | 'dark'
   | 'primary'
   | 'primaryGradient'
   | 'surfaceLight'
@@ -177,6 +178,13 @@ export const BACKGROUND_ZONES: BackgroundZoneMeta[] = [
     defaultKind: 'surfaceLight',
     defaultDescription: 'Theo màu nền sáng chính Admin',
   },
+  {
+    key: 'aboutBooking',
+    label: 'Trang Về chúng tôi · Banner Đặt phòng',
+    group: 'subpages',
+    defaultKind: 'dark',
+    defaultDescription: 'Dùng ảnh nền Banner Đặt phòng (#1B1914)',
+  },
 ];
 
 export const DEFAULT_SURFACE_LIGHT = '#FAF6EE';
@@ -261,6 +269,8 @@ export function getDefaultZoneStyle(
   switch (meta.defaultKind) {
     case 'white':
       return { backgroundColor: '#FFFFFF' };
+    case 'dark':
+      return { backgroundColor: '#1B1914' };
     case 'primary':
       return { backgroundColor: colors.primaryHex };
     case 'primaryGradient':
@@ -297,6 +307,8 @@ export function getDefaultZoneSeedColor(
   switch (meta.defaultKind) {
     case 'white':
       return '#FFFFFF';
+    case 'dark':
+      return '#1B1914';
     case 'primary':
     case 'primaryGradient':
       return colors.primaryHex;

@@ -29,6 +29,7 @@ import {
   makeUniqueMediaTitle,
   saveCMSState,
 } from './utils/storage';
+import { buildHotelJsonLd, resolveSeoForPath } from './utils/seo';
 
 interface MediaPickerRequest {
   currentMediaId: string;
@@ -49,13 +50,42 @@ const PAGE_TO_PATH: Record<SitePageId, string> = {
   about: '/ve-chung-toi',
 };
 
-const PAGE_TITLES: Record<SitePageId, string> = {
-  home: 'Trang chủ · Bảo Hân Hotel Hạ Long',
-  rooms: 'Hạng phòng · Bảo Hân Hotel Hạ Long',
-  gallery: 'Thư viện · Bảo Hân Hotel Hạ Long',
-  news: 'Tin tức · Bảo Hân Hotel Hạ Long',
-  about: 'Về chúng tôi · Bảo Hân Hotel Hạ Long',
-};
+function upsertMetaTag(
+  attr: 'name' | 'property',
+  key: string,
+  content: string
+): void {
+  const selector = `meta[${attr}="${key}"]`;
+  const existing = document.head.querySelector<HTMLMetaElement>(selector);
+  if (!content) {
+    existing?.remove();
+    return;
+  }
+  if (existing) {
+    existing.content = content;
+    return;
+  }
+  const el = document.createElement('meta');
+  el.setAttribute(attr, key);
+  el.content = content;
+  document.head.appendChild(el);
+}
+
+function upsertCanonicalLink(href: string): void {
+  const existing = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!href) {
+    existing?.remove();
+    return;
+  }
+  if (existing) {
+    existing.href = href;
+    return;
+  }
+  const el = document.createElement('link');
+  el.rel = 'canonical';
+  el.href = href;
+  document.head.appendChild(el);
+}
 
 function parseRouteFromLocation(): RouteState {
   const hash = window.location.hash || '';
@@ -158,14 +188,47 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (route.isAdmin) {
-      document.title = adminToken
-        ? 'Quản trị CMS · Bảo Hân Hotel'
-        : 'Đăng nhập Quản trị · Bảo Hân Hotel';
-    } else {
-      document.title = PAGE_TITLES[route.page];
+    const origin = window.location.origin;
+    const basePath = PAGE_TO_PATH[route.page];
+    const activePath = route.isAdmin
+      ? '/admin'
+      : route.subId
+        ? `${basePath}/${encodeURIComponent(route.subId)}`
+        : basePath;
+
+    const seo = resolveSeoForPath(cmsState, activePath, origin);
+    const resolvedTitle = route.isAdmin
+      ? adminToken
+        ? `Quản trị CMS · ${seo.siteName}`
+        : `Đăng nhập Quản trị · ${seo.siteName}`
+      : seo.title;
+
+    document.title = resolvedTitle;
+    upsertMetaTag('name', 'description', seo.description);
+    upsertMetaTag('property', 'og:type', seo.ogType);
+    upsertMetaTag('property', 'og:site_name', seo.siteName);
+    upsertMetaTag('property', 'og:title', route.isAdmin ? resolvedTitle : seo.ogTitle);
+    upsertMetaTag('property', 'og:description', seo.ogDescription);
+    upsertMetaTag('property', 'og:url', seo.canonicalUrl);
+    upsertMetaTag('property', 'og:image', seo.ogImage);
+    upsertMetaTag('name', 'twitter:card', 'summary_large_image');
+    upsertMetaTag('name', 'twitter:title', route.isAdmin ? resolvedTitle : seo.ogTitle);
+    upsertMetaTag('name', 'twitter:description', seo.ogDescription);
+    upsertMetaTag('name', 'twitter:image', seo.ogImage);
+    upsertCanonicalLink(route.isAdmin ? '' : seo.canonicalUrl);
+
+    if (!route.isAdmin) {
+      const jsonLd = buildHotelJsonLd(cmsState, origin);
+      let script = document.head.querySelector<HTMLScriptElement>('#hotel-seo-jsonld');
+      if (!script) {
+        script = document.createElement('script');
+        script.id = 'hotel-seo-jsonld';
+        script.type = 'application/ld+json';
+        document.head.appendChild(script);
+      }
+      script.textContent = JSON.stringify(jsonLd);
     }
-  }, [route.isAdmin, route.page, adminToken]);
+  }, [cmsState, route.isAdmin, route.page, route.subId, adminToken]);
 
   useEffect(() => {
     const allow = !route.isAdmin && Boolean(cmsState.settings.allowSearchIndexing);
