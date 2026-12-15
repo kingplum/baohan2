@@ -223,6 +223,8 @@ export interface AboutPageContent {
   bookingCtaLabel?: string;
   bookingHotlinePrefix?: string;
   bookingMediaId: string;
+  bookingOverlayColor?: string;
+  bookingOverlayOpacity?: number;
 }
 
 export interface ContactInfo {

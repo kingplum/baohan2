@@ -3,7 +3,9 @@ import { FormEvent, useState } from 'react';
 import { HotelCMSState, InlineEditTarget } from '../types/cms';
 import {
   getEffectiveThemeColors,
+  hexToRgba,
   resolveZoneBackgroundStyle,
+  sanitizeHexColor,
 } from '../utils/backgroundStyle';
 import { DifferentiatorIcon } from '../utils/differentiatorIcons';
 import { resolveMedia } from '../utils/storage';
@@ -236,12 +238,16 @@ export function AboutPage({
                     key={item.id}
                     className="bg-[#FAF6EE] border border-[#E4D6BE] p-4 sm:p-6 flex flex-col justify-between"
                   >
-                    <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-[#EFE2CC] text-[#A47B48] flex items-center justify-center overflow-hidden">
+                    <div className="text-[#A47B48] flex items-center">
                       <DifferentiatorIcon
                         iconKey={item.iconKey}
                         customIconMediaId={item.customIconMediaId}
                         mediaLibrary={cmsState.mediaLibrary}
-                        className={item.customIconMediaId ? 'w-5 h-5' : 'w-4 h-4'}
+                        className={
+                          item.customIconMediaId
+                            ? 'w-10 h-10 sm:w-11 sm:h-11'
+                            : 'w-7 h-7 sm:w-8 sm:h-8'
+                        }
                       />
                     </div>
 
@@ -387,8 +393,8 @@ export function AboutPage({
               </div>
 
               {/* Right: Architectural Facade Photo */}
-              <div className="lg:col-span-6">
-                <div className="aspect-[4/5] lg:aspect-auto lg:h-full lg:min-h-[600px] w-full overflow-hidden shadow-md bg-[#E8DEC8]">
+              <div className="lg:col-span-6 lg:relative">
+                <div className="aspect-[4/5] w-full overflow-hidden shadow-md bg-[#E8DEC8] lg:aspect-auto lg:absolute lg:inset-0">
                   <ResilientImage
                     src={sideBranchMedia?.url}
                     alt={sideBranchMedia?.alt || 'Hệ thống Khách sạn Bảo Hân'}
@@ -408,6 +414,13 @@ export function AboutPage({
         const hasCustomBookingBg = Boolean(
           customBookingBg && customBookingBg.mode && customBookingBg.mode !== 'inherit'
         );
+        const overlayOpacity =
+          typeof aboutPage.bookingOverlayOpacity === 'number' &&
+          Number.isFinite(aboutPage.bookingOverlayOpacity)
+            ? Math.max(0, Math.min(100, Math.round(aboutPage.bookingOverlayOpacity)))
+            : 80;
+        const overlayColor = sanitizeHexColor(aboutPage.bookingOverlayColor, '#1B1914');
+
         return (
           <section
             className={`relative bg-[#1B1914] text-white overflow-hidden py-16 md:py-20 ${
@@ -423,7 +436,12 @@ export function AboutPage({
                   fallbackTitle={cmsState.settings.brandName}
                   className="absolute inset-0 w-full h-full object-cover"
                 />
-                <div className="absolute inset-0 bg-[#1B1914]/80" />
+                {overlayOpacity > 0 && (
+                  <div
+                    className="absolute inset-0"
+                    style={{ backgroundColor: hexToRgba(overlayColor, overlayOpacity) }}
+                  />
+                )}
               </>
             )}
 

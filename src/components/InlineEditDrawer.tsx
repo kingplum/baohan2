@@ -9,6 +9,7 @@ import {
 } from '../types/cms';
 import {
   getEffectiveThemeColors,
+  hexToRgba,
   normalizeToSixCharHex,
   resolveRoomFeaturedBadgeStyle,
 } from '../utils/backgroundStyle';
@@ -1087,12 +1088,12 @@ export function InlineEditDrawer({
             {cmsState.aboutPage.differentiators.map((d, idx) => (
               <div key={d.id} className="p-2.5 border border-neutral-200 rounded-lg space-y-2">
                 <div className="flex items-center gap-2">
-                  <div className="w-7 h-7 rounded-full bg-[#EFE2CC] text-[#A47B48] flex items-center justify-center shrink-0 overflow-hidden">
+                  <div className="w-7 h-7 text-[#A47B48] flex items-center justify-center shrink-0">
                     <DifferentiatorIcon
                       iconKey={d.iconKey}
                       customIconMediaId={d.customIconMediaId}
                       mediaLibrary={cmsState.mediaLibrary}
-                      className="w-4 h-4"
+                      className={d.customIconMediaId ? 'w-7 h-7' : 'w-5 h-5'}
                     />
                   </div>
                   <select
@@ -1279,18 +1280,36 @@ export function InlineEditDrawer({
 
     if (target.type === 'about_page_booking') {
       const bookingMedia = resolveMedia(cmsState.mediaLibrary, cmsState.aboutPage.bookingMediaId);
+      const overlayOpacity =
+        typeof cmsState.aboutPage.bookingOverlayOpacity === 'number' &&
+        Number.isFinite(cmsState.aboutPage.bookingOverlayOpacity)
+          ? Math.max(0, Math.min(100, Math.round(cmsState.aboutPage.bookingOverlayOpacity)))
+          : 80;
+      const overlayColor = normalizeToSixCharHex(
+        cmsState.aboutPage.bookingOverlayColor || '#1B1914',
+        '#1B1914'
+      );
       return (
         <div className="space-y-4">
           <div>
             <label className="block text-xs font-medium text-neutral-700 mb-1.5">
               Ảnh nền Banner Đặt phòng
             </label>
-            <div className="aspect-[16/9] rounded-lg overflow-hidden border border-neutral-200 bg-[#1B1914]">
+            <div className="relative aspect-[16/9] rounded-lg overflow-hidden border border-neutral-200 bg-[#1B1914]">
               <ResilientImage
                 src={bookingMedia?.url}
                 alt={cmsState.aboutPage.bookingTitle}
                 className="w-full h-full object-cover"
               />
+              {overlayOpacity > 0 && (
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{ backgroundColor: hexToRgba(overlayColor, overlayOpacity) }}
+                />
+              )}
+              <span className="absolute bottom-2 right-2 px-1.5 py-0.5 text-[10px] font-medium bg-black/65 text-white rounded tabular-nums">
+                Overlay: {overlayOpacity}%
+              </span>
             </div>
             <button
               type="button"
@@ -1307,6 +1326,74 @@ export function InlineEditDrawer({
               <ImageIcon className="w-3.5 h-3.5" />
               Đổi ảnh nền Banner
             </button>
+
+            <div className="mt-3 p-2.5 rounded-lg border border-neutral-200 bg-neutral-50 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[11px] font-medium text-neutral-700">
+                  Độ đậm lớp phủ Overlay
+                </label>
+                <span className="text-[11px] font-semibold text-[#583011] tabular-nums">
+                  {overlayOpacity}%
+                </span>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={overlayOpacity}
+                onChange={(e) =>
+                  onUpdateState((prev) => ({
+                    ...prev,
+                    aboutPage: {
+                      ...prev.aboutPage,
+                      bookingOverlayOpacity: Number(e.target.value),
+                    },
+                  }))
+                }
+                className="w-full accent-[#A47B48] cursor-pointer"
+              />
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  {[0, 40, 60, 80].map((val) => (
+                    <button
+                      key={val}
+                      type="button"
+                      onClick={() =>
+                        onUpdateState((prev) => ({
+                          ...prev,
+                          aboutPage: { ...prev.aboutPage, bookingOverlayOpacity: val },
+                        }))
+                      }
+                      className={`px-1.5 py-0.5 text-[10px] rounded border tabular-nums ${
+                        overlayOpacity === val
+                          ? 'bg-[#4A2E14] text-white border-[#4A2E14]'
+                          : 'bg-white text-neutral-600 border-neutral-200'
+                      }`}
+                    >
+                      {val}%
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="color"
+                    value={overlayColor}
+                    onChange={(e) =>
+                      onUpdateState((prev) => ({
+                        ...prev,
+                        aboutPage: {
+                          ...prev.aboutPage,
+                          bookingOverlayColor: e.target.value.toUpperCase(),
+                        },
+                      }))
+                    }
+                    className="w-6 h-6 rounded border border-neutral-200 cursor-pointer p-0.5 bg-white"
+                    title="Màu lớp phủ Overlay"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
           <div>
             <label className="block text-xs font-medium text-neutral-700 mb-1">

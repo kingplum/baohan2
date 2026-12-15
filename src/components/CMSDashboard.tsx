@@ -53,6 +53,7 @@ import {
   DEFAULT_SURFACE_ALT,
   DEFAULT_SURFACE_LIGHT,
   getEffectiveThemeColors,
+  hexToRgba,
   normalizeToSixCharHex,
   resolveRoomFeaturedBadgeStyle,
   resolveZoneBackgroundStyle,
@@ -3490,12 +3491,12 @@ export function CMSDashboard({
                     <div key={diff.id} className="p-3 border border-neutral-200 rounded-lg space-y-2.5 bg-white">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2">
-                          <div className="w-8 h-8 rounded-full bg-[#EFE2CC] text-[#A47B48] flex items-center justify-center shrink-0 overflow-hidden">
+                          <div className="w-8 h-8 text-[#A47B48] flex items-center justify-center shrink-0">
                             <DifferentiatorIcon
                               iconKey={diff.iconKey}
                               customIconMediaId={diff.customIconMediaId}
                               mediaLibrary={cmsState.mediaLibrary}
-                              className={diff.customIconMediaId ? 'w-5 h-5' : 'w-4 h-4'}
+                              className={diff.customIconMediaId ? 'w-8 h-8' : 'w-5 h-5'}
                             />
                           </div>
                           <span className="text-[11px] font-semibold text-[#A47B48]">
@@ -3842,37 +3843,141 @@ export function CMSDashboard({
                     </p>
                   </div>
 
-                  {/* Right: Background Image + Advanced BackgroundEditor */}
+                  {/* Right: Background Image + Overlay Opacity + Advanced BackgroundEditor */}
                   <div className="lg:col-span-6 space-y-4">
-                    <div className="space-y-2">
-                      <label className="block text-xs font-medium text-neutral-700">
-                        Ảnh nền Banner mặc định
-                      </label>
-                      <div className="aspect-[16/7] rounded-lg overflow-hidden border border-neutral-200 bg-[#1B1914]">
-                        <ResilientImage
-                          src={
-                            resolveMedia(cmsState.mediaLibrary, cmsState.aboutPage.bookingMediaId)
-                              ?.url
-                          }
-                          alt={cmsState.aboutPage.bookingTitle}
-                          className="w-full h-full object-cover"
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onOpenMediaPicker(cmsState.aboutPage.bookingMediaId, (newId) =>
-                            onUpdateState((prev) => ({
-                              ...prev,
-                              aboutPage: { ...prev.aboutPage, bookingMediaId: newId },
-                            }))
-                          )
-                        }
-                        className="w-full py-2 text-xs font-medium bg-[#4A2E14] text-white rounded-lg hover:bg-[#A47B48]"
-                      >
-                        Đổi ảnh nền Banner Đặt phòng
-                      </button>
-                    </div>
+                    {(() => {
+                      const overlayOpacity =
+                        typeof cmsState.aboutPage.bookingOverlayOpacity === 'number' &&
+                        Number.isFinite(cmsState.aboutPage.bookingOverlayOpacity)
+                          ? Math.max(
+                              0,
+                              Math.min(100, Math.round(cmsState.aboutPage.bookingOverlayOpacity))
+                            )
+                          : 80;
+                      const overlayColor = normalizeToSixCharHex(
+                        cmsState.aboutPage.bookingOverlayColor || '#1B1914',
+                        '#1B1914'
+                      );
+                      return (
+                        <div className="space-y-3">
+                          <label className="block text-xs font-medium text-neutral-700">
+                            Ảnh nền Banner mặc định &amp; Lớp phủ Overlay
+                          </label>
+                          <div className="relative aspect-[16/7] rounded-lg overflow-hidden border border-neutral-200 bg-[#1B1914]">
+                            <ResilientImage
+                              src={
+                                resolveMedia(
+                                  cmsState.mediaLibrary,
+                                  cmsState.aboutPage.bookingMediaId
+                                )?.url
+                              }
+                              alt={cmsState.aboutPage.bookingTitle}
+                              className="w-full h-full object-cover"
+                            />
+                            {overlayOpacity > 0 && (
+                              <div
+                                className="absolute inset-0 pointer-events-none"
+                                style={{
+                                  backgroundColor: hexToRgba(overlayColor, overlayOpacity),
+                                }}
+                              />
+                            )}
+                            <span className="absolute bottom-2 right-2 px-2 py-0.5 text-[10px] font-medium bg-black/65 text-white rounded tabular-nums">
+                              Overlay: {overlayOpacity}%
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenMediaPicker(cmsState.aboutPage.bookingMediaId, (newId) =>
+                                onUpdateState((prev) => ({
+                                  ...prev,
+                                  aboutPage: { ...prev.aboutPage, bookingMediaId: newId },
+                                }))
+                              )
+                            }
+                            className="w-full py-2 text-xs font-medium bg-[#4A2E14] text-white rounded-lg hover:bg-[#A47B48]"
+                          >
+                            Đổi ảnh nền Banner Đặt phòng
+                          </button>
+
+                          <div className="p-3 rounded-lg border border-neutral-200 bg-neutral-50/70 space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <label className="text-xs font-medium text-neutral-700">
+                                Độ đậm lớp phủ Overlay (0% = trong suốt hoàn toàn)
+                              </label>
+                              <span className="text-xs font-semibold text-[#583011] tabular-nums">
+                                {overlayOpacity}%
+                              </span>
+                            </div>
+                            <input
+                              type="range"
+                              min={0}
+                              max={100}
+                              step={1}
+                              value={overlayOpacity}
+                              onChange={(e) =>
+                                onUpdateState((prev) => ({
+                                  ...prev,
+                                  aboutPage: {
+                                    ...prev.aboutPage,
+                                    bookingOverlayOpacity: Number(e.target.value),
+                                  },
+                                }))
+                              }
+                              className="w-full accent-[#A47B48] cursor-pointer"
+                            />
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                {[0, 30, 50, 70, 80].map((val) => (
+                                  <button
+                                    key={val}
+                                    type="button"
+                                    onClick={() =>
+                                      onUpdateState((prev) => ({
+                                        ...prev,
+                                        aboutPage: {
+                                          ...prev.aboutPage,
+                                          bookingOverlayOpacity: val,
+                                        },
+                                      }))
+                                    }
+                                    className={`px-2 py-0.5 text-[10px] font-medium rounded border tabular-nums ${
+                                      overlayOpacity === val
+                                        ? 'bg-[#4A2E14] text-white border-[#4A2E14]'
+                                        : 'bg-white text-neutral-600 border-neutral-200 hover:bg-neutral-100'
+                                    }`}
+                                  >
+                                    {val}%
+                                  </button>
+                                ))}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] text-neutral-500">Màu phủ:</span>
+                                <input
+                                  type="color"
+                                  value={overlayColor}
+                                  onChange={(e) =>
+                                    onUpdateState((prev) => ({
+                                      ...prev,
+                                      aboutPage: {
+                                        ...prev.aboutPage,
+                                        bookingOverlayColor: e.target.value.toUpperCase(),
+                                      },
+                                    }))
+                                  }
+                                  className="w-6 h-6 rounded border border-neutral-200 cursor-pointer p-0.5 bg-white"
+                                  title="Chọn màu lớp phủ Overlay"
+                                />
+                                <span className="text-[10px] font-mono text-neutral-600">
+                                  {overlayColor}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     <BackgroundEditor
                       zoneKey="aboutBooking"
