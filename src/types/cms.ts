@@ -406,3 +406,37 @@ export interface AdminProfile {
   bio: string;
   updatedAt: string;
 }
+
+export interface SmtpSettingsPublic {
+  enabled: boolean;
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  hasPassword: boolean;
+  usesEnvFallback: boolean;
+  fromName: string;
+  fromEmail: string;
+  notifyOnBooking: boolean;
+  notifyEmails: string;
+  bookingSubjectPrefix: string;
+  sendGuestConfirmation: boolean;
+  updatedAt: string;
+}
+
+export interface SmtpSettingsUpdatePayload {
+  enabled?: boolean;
+  host?: string;
+  port?: number;
+  secure?: boolean;
+  user?: string;
+  password?: string;
+  clearPassword?: boolean;
+  fromName?: string;
+  fromEmail?: string;
+  notifyOnBooking?: boolean;
+  notifyEmails?: string;
+  bookingSubjectPrefix?: string;
+  sendGuestConfirmation?: boolean;
+}
+

@@ -11,15 +11,30 @@ import {
   getAdminPasscodeUpdatedAt,
   getAdminProfile,
   getPublicCms,
+  getSmtpConfig,
   listBookings,
   resetCmsDocument,
   saveAdminPasscodeHashOnce,
   saveAdminProfile,
   saveCmsDocument,
+  saveSmtpConfig,
+  toPublicSmtpSettings,
   updateAdminPasscodeHash,
   updateBookingStatus,
 } from './server/db.ts';
-import type { AdminProfile, BookingStatus, HotelCMSState } from './src/types/cms.ts';
+import {
+  formatFriendlySmtpError,
+  parseRecipientEmails,
+  sendBookingNotificationEmails,
+  sendTestSmtpEmail,
+  validateSmtpHost,
+} from './server/mailer.ts';
+import type {
+  AdminProfile,
+  BookingStatus,
+  HotelCMSState,
+  SmtpSettingsUpdatePayload,
+} from './src/types/cms.ts';
 import { buildHotelJsonLd, injectSeoIntoHtml, resolveSeoForPath } from './src/utils/seo.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -565,6 +580,147 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // Protected SMTP & Booking Email Notification Settings
+  app.get('/api/admin/smtp', requireAdmin, async (_req, res) => {
+    try {
+      const stored = await getSmtpConfig();
+      res.json({ smtp: toPublicSmtpSettings(stored) });
+    } catch (err) {
+      console.error('GET /api/admin/smtp failed:', err);
+      res.status(500).json({ error: 'Không thể tải cấu hình email SMTP.' });
+    }
+  });
+
+  app.put('/api/admin/smtp', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as SmtpSettingsUpdatePayload;
+      const update: SmtpSettingsUpdatePayload = {};
+
+      if (typeof body.enabled === 'boolean') update.enabled = body.enabled;
+      if (typeof body.notifyOnBooking === 'boolean') update.notifyOnBooking = body.notifyOnBooking;
+      if (typeof body.sendGuestConfirmation === 'boolean') {
+        update.sendGuestConfirmation = body.sendGuestConfirmation;
+      }
+      if (typeof body.secure === 'boolean') update.secure = body.secure;
+
+      if (typeof body.host === 'string') {
+        const hostCheck = validateSmtpHost(body.host);
+        if (!hostCheck.ok) {
+          res.status(400).json({ error: hostCheck.error });
+          return;
+        }
+        update.host = hostCheck.host;
+      }
+
+      if (body.port !== undefined) {
+        const portNum = Number(body.port);
+        if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+          res.status(400).json({ error: 'Cổng SMTP phải là số nguyên từ 1 đến 65535.' });
+          return;
+        }
+        update.port = portNum;
+      }
+
+      if (typeof body.user === 'string') {
+        update.user = body.user.trim().slice(0, 200);
+      }
+
+      if (body.clearPassword === true) {
+        update.clearPassword = true;
+      } else if (typeof body.password === 'string' && body.password.length > 0) {
+        update.password = body.password.slice(0, 500);
+      }
+
+      if (typeof body.fromName === 'string') {
+        update.fromName = body.fromName.trim().slice(0, 120);
+      }
+
+      if (typeof body.fromEmail === 'string') {
+        const trimmedFrom = body.fromEmail.trim();
+        if (trimmedFrom && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedFrom)) {
+          res.status(400).json({ error: 'Địa chỉ email người gửi (From Email) chưa đúng định dạng.' });
+          return;
+        }
+        update.fromEmail = trimmedFrom.slice(0, 200);
+      }
+
+      if (typeof body.notifyEmails === 'string') {
+        const parsed = parseRecipientEmails(body.notifyEmails);
+        if (parsed.invalid.length > 0) {
+          res.status(400).json({
+            error: `Địa chỉ email nhận thông báo không hợp lệ: ${parsed.invalid.slice(0, 3).join(', ')}`,
+          });
+          return;
+        }
+        update.notifyEmails = parsed.valid.join(', ');
+      }
+
+      if (typeof body.bookingSubjectPrefix === 'string') {
+        update.bookingSubjectPrefix = body.bookingSubjectPrefix.trim().slice(0, 160);
+      }
+
+      const saved = await saveSmtpConfig(update);
+      res.json({ smtp: toPublicSmtpSettings(saved) });
+    } catch (err) {
+      console.error('PUT /api/admin/smtp failed:', err);
+      res.status(500).json({ error: 'Không thể lưu cấu hình email SMTP.' });
+    }
+  });
+
+  app.post('/api/admin/smtp/test', requireAdmin, async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as SmtpSettingsUpdatePayload & { testEmail?: string };
+      const existing = await getSmtpConfig();
+
+      const candidateHost = typeof body.host === 'string' && body.host.trim() ? body.host : existing.host;
+      const hostCheck = validateSmtpHost(candidateHost);
+      if (!hostCheck.ok) {
+        res.status(400).json({ error: hostCheck.error });
+        return;
+      }
+
+      const candidatePort = body.port !== undefined ? Number(body.port) : existing.port;
+      if (!Number.isInteger(candidatePort) || candidatePort < 1 || candidatePort > 65535) {
+        res.status(400).json({ error: 'Cổng SMTP không hợp lệ.' });
+        return;
+      }
+
+      const candidateConfig = {
+        ...existing,
+        host: hostCheck.host,
+        port: candidatePort,
+        secure: typeof body.secure === 'boolean' ? body.secure : existing.secure,
+        user: typeof body.user === 'string' ? body.user.trim() : existing.user,
+        password:
+          typeof body.password === 'string' && body.password.length > 0
+            ? body.password
+            : existing.password,
+        fromName: typeof body.fromName === 'string' && body.fromName.trim() ? body.fromName.trim() : existing.fromName,
+        fromEmail: typeof body.fromEmail === 'string' ? body.fromEmail.trim() : existing.fromEmail,
+        notifyEmails: typeof body.notifyEmails === 'string' ? body.notifyEmails.trim() : existing.notifyEmails,
+      };
+
+      const targetEmail =
+        (typeof body.testEmail === 'string' && body.testEmail.trim()) ||
+        parseRecipientEmails(candidateConfig.notifyEmails).valid[0] ||
+        candidateConfig.user;
+
+      if (!targetEmail) {
+        res.status(400).json({ error: 'Vui lòng nhập địa chỉ email nhận thử.' });
+        return;
+      }
+
+      const result = await sendTestSmtpEmail(candidateConfig, targetEmail);
+      res.json({
+        ok: true,
+        accepted: result.accepted,
+        message: `Đã gửi email kiểm tra thành công tới ${result.accepted.join(', ')}.`,
+      });
+    } catch (err) {
+      res.status(400).json({ error: formatFriendlySmtpError(err) });
+    }
+  });
+
   // Protected CMS save
   app.put('/api/cms', requireAdmin, async (req, res) => {
     try {
@@ -637,6 +793,16 @@ async function startServer(): Promise<void> {
         guests,
         notes,
       });
+
+      // Dispatch booking email notifications in background so guest booking never fails if SMTP is slow or offline
+      void (async () => {
+        try {
+          const [smtpCfg, cms] = await Promise.all([getSmtpConfig(), getCachedPublicCms()]);
+          await sendBookingNotificationEmails(smtpCfg, created, cms?.settings, cms?.contact);
+        } catch (mailErr) {
+          console.error('Booking notification email failed:', formatFriendlySmtpError(mailErr));
+        }
+      })();
 
       res.status(201).json(created);
     } catch (err) {

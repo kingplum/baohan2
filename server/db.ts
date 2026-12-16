@@ -3,7 +3,30 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import mysql from 'mysql2/promise';
 import { DEFAULT_CMS_DATA } from '../src/data/defaultCmsData.ts';
-import type { AdminProfile, BookingInquiry, BookingStatus, HotelCMSState } from '../src/types/cms.ts';
+import type {
+  AdminProfile,
+  BookingInquiry,
+  BookingStatus,
+  HotelCMSState,
+  SmtpSettingsPublic,
+  SmtpSettingsUpdatePayload,
+} from '../src/types/cms.ts';
+
+export interface SmtpConfigStored {
+  enabled: boolean;
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string;
+  password: string;
+  fromName: string;
+  fromEmail: string;
+  notifyOnBooking: boolean;
+  notifyEmails: string;
+  bookingSubjectPrefix: string;
+  sendGuestConfirmation: boolean;
+  updatedAt: string;
+}
 
 interface LocalDbFile {
   cms: HotelCMSState;
@@ -11,7 +34,24 @@ interface LocalDbFile {
   adminPasscodeHash: string | null;
   adminPasscodeUpdatedAt?: string | null;
   adminProfile?: AdminProfile;
+  smtpConfig?: SmtpConfigStored;
 }
+
+const DEFAULT_SMTP_CONFIG: SmtpConfigStored = {
+  enabled: false,
+  host: 'smtp.gmail.com',
+  port: 465,
+  secure: true,
+  user: '',
+  password: '',
+  fromName: 'Bảo Hân Hotel Hạ Long',
+  fromEmail: '',
+  notifyOnBooking: true,
+  notifyEmails: '',
+  bookingSubjectPrefix: '[Bảo Hân Hotel] Yêu cầu đặt phòng mới',
+  sendGuestConfirmation: false,
+  updatedAt: new Date().toISOString(),
+};
 
 const DEFAULT_ADMIN_PROFILE: AdminProfile = {
   fullName: 'Quản trị viên Bảo Hân',
@@ -63,6 +103,69 @@ function normalizeAdminProfile(raw: Partial<AdminProfile> | null | undefined): A
       typeof raw?.updatedAt === 'string' && raw.updatedAt.trim()
         ? raw.updatedAt
         : DEFAULT_ADMIN_PROFILE.updatedAt,
+  };
+}
+
+function normalizeSmtpConfig(raw: Partial<SmtpConfigStored> | null | undefined): SmtpConfigStored {
+  const portNum = Number(raw?.port);
+  const safePort =
+    Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535
+      ? portNum
+      : DEFAULT_SMTP_CONFIG.port;
+  return {
+    enabled: typeof raw?.enabled === 'boolean' ? raw.enabled : DEFAULT_SMTP_CONFIG.enabled,
+    host:
+      typeof raw?.host === 'string' && raw.host.trim()
+        ? raw.host.trim().slice(0, 253)
+        : DEFAULT_SMTP_CONFIG.host,
+    port: safePort,
+    secure: typeof raw?.secure === 'boolean' ? raw.secure : safePort === 465,
+    user: typeof raw?.user === 'string' ? raw.user.trim().slice(0, 200) : '',
+    password: typeof raw?.password === 'string' ? raw.password.slice(0, 500) : '',
+    fromName:
+      typeof raw?.fromName === 'string' && raw.fromName.trim()
+        ? raw.fromName.trim().slice(0, 120)
+        : DEFAULT_SMTP_CONFIG.fromName,
+    fromEmail: typeof raw?.fromEmail === 'string' ? raw.fromEmail.trim().slice(0, 200) : '',
+    notifyOnBooking:
+      typeof raw?.notifyOnBooking === 'boolean'
+        ? raw.notifyOnBooking
+        : DEFAULT_SMTP_CONFIG.notifyOnBooking,
+    notifyEmails: typeof raw?.notifyEmails === 'string' ? raw.notifyEmails.trim().slice(0, 1000) : '',
+    bookingSubjectPrefix:
+      typeof raw?.bookingSubjectPrefix === 'string' && raw.bookingSubjectPrefix.trim()
+        ? raw.bookingSubjectPrefix.trim().slice(0, 160)
+        : DEFAULT_SMTP_CONFIG.bookingSubjectPrefix,
+    sendGuestConfirmation:
+      typeof raw?.sendGuestConfirmation === 'boolean'
+        ? raw.sendGuestConfirmation
+        : DEFAULT_SMTP_CONFIG.sendGuestConfirmation,
+    updatedAt:
+      typeof raw?.updatedAt === 'string' && raw.updatedAt.trim()
+        ? raw.updatedAt
+        : DEFAULT_SMTP_CONFIG.updatedAt,
+  };
+}
+
+export function toPublicSmtpSettings(stored: SmtpConfigStored): SmtpSettingsPublic {
+  const envUser = process.env.SMTP_USER?.trim() || '';
+  const envPass = process.env.SMTP_PASS?.trim() || '';
+  const usesEnvFallback = Boolean(!stored.password && envPass);
+  return {
+    enabled: stored.enabled,
+    host: stored.host || process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
+    port: stored.port || Number(process.env.SMTP_PORT) || 465,
+    secure: stored.secure,
+    user: stored.user || envUser,
+    hasPassword: Boolean(stored.password || envPass),
+    usesEnvFallback,
+    fromName: stored.fromName,
+    fromEmail: stored.fromEmail || process.env.SMTP_FROM_EMAIL?.trim() || '',
+    notifyOnBooking: stored.notifyOnBooking,
+    notifyEmails: stored.notifyEmails || process.env.SMTP_NOTIFY_EMAILS?.trim() || '',
+    bookingSubjectPrefix: stored.bookingSubjectPrefix,
+    sendGuestConfirmation: stored.sendGuestConfirmation,
+    updatedAt: stored.updatedAt,
   };
 }
 
@@ -256,12 +359,15 @@ async function readLocalDb(): Promise<LocalDbFile> {
       needsSave = true;
     }
 
+    const smtpConfig = normalizeSmtpConfig(parsed.smtpConfig);
+
     const db: LocalDbFile = {
       cms: normalizeCmsState(parsed.cms),
       bookings: Array.isArray(parsed.bookings) ? parsed.bookings : DEFAULT_CMS_DATA.bookings,
       adminPasscodeHash: passcodeHash,
       adminPasscodeUpdatedAt: passcodeUpdatedAt,
       adminProfile,
+      smtpConfig,
     };
     if (needsSave) {
       await writeLocalDb(db);
@@ -275,6 +381,7 @@ async function readLocalDb(): Promise<LocalDbFile> {
       adminPasscodeHash: createDefaultPasscodeHash(),
       adminPasscodeUpdatedAt: now,
       adminProfile: { ...DEFAULT_ADMIN_PROFILE, updatedAt: now },
+      smtpConfig: { ...DEFAULT_SMTP_CONFIG, updatedAt: now },
     };
     await writeLocalDb(initial);
     return initial;
@@ -347,6 +454,15 @@ async function ensureReady(): Promise<void> {
         phone VARCHAR(64) NOT NULL,
         avatar_url MEDIUMTEXT NOT NULL,
         bio TEXT NOT NULL,
+        updated_at VARCHAR(64) NOT NULL,
+        PRIMARY KEY (id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS hotel_smtp_config (
+        id VARCHAR(32) NOT NULL,
+        payload LONGTEXT NOT NULL,
         updated_at VARCHAR(64) NOT NULL,
         PRIMARY KEY (id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -740,4 +856,67 @@ export async function saveAdminProfile(input: Partial<AdminProfile>): Promise<Ad
   );
   return next;
 }
+
+export async function getSmtpConfig(): Promise<SmtpConfigStored> {
+  await ensureReady();
+  if (!isMySqlConfigured()) {
+    const db = await readLocalDb();
+    return normalizeSmtpConfig(db.smtpConfig);
+  }
+
+  const db = getPool();
+  const [rows] = await db.query<mysql.RowDataPacket[]>(
+    'SELECT payload FROM hotel_smtp_config WHERE id = ? LIMIT 1',
+    ['default']
+  );
+  if (rows.length === 0) {
+    return { ...DEFAULT_SMTP_CONFIG };
+  }
+  try {
+    const parsed = JSON.parse(String(rows[0].payload)) as Partial<SmtpConfigStored>;
+    return normalizeSmtpConfig(parsed);
+  } catch {
+    return { ...DEFAULT_SMTP_CONFIG };
+  }
+}
+
+export async function saveSmtpConfig(
+  input: SmtpSettingsUpdatePayload
+): Promise<SmtpConfigStored> {
+  await ensureReady();
+  const existing = await getSmtpConfig();
+  const now = new Date().toISOString();
+
+  let nextPassword = existing.password;
+  if (input.clearPassword) {
+    nextPassword = '';
+  } else if (typeof input.password === 'string' && input.password.length > 0) {
+    nextPassword = input.password;
+  }
+
+  const next = normalizeSmtpConfig({
+    ...existing,
+    ...input,
+    password: nextPassword,
+    updatedAt: now,
+  });
+  next.updatedAt = now;
+
+  if (!isMySqlConfigured()) {
+    const db = await readLocalDb();
+    db.smtpConfig = next;
+    await writeLocalDb(db);
+    return next;
+  }
+
+  const db = getPool();
+  await db.execute(
+    `INSERT INTO hotel_smtp_config (id, payload, updated_at)
+     VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = VALUES(updated_at)`,
+    ['default', JSON.stringify(next), next.updatedAt]
+  );
+  return next;
+}
+
 

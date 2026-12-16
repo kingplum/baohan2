@@ -18,6 +18,7 @@ import {
   LayoutList,
   Link2,
   LogOut,
+  Mail,
   MapPin,
   MessageSquareQuote,
   MousePointerClick,
@@ -47,9 +48,10 @@ import {
   RoomItem,
   ServiceItem,
   SitePageId,
+  SmtpSettingsPublic,
   ThemePresetId,
 } from '../types/cms';
-import { fetchAdminProfile, uploadMediaFile } from '../utils/api';
+import { fetchAdminProfile, fetchAdminSmtpSettings, uploadMediaFile } from '../utils/api';
 import {
   BACKGROUND_ZONES,
   DEFAULT_SURFACE_ALT,
@@ -79,6 +81,7 @@ import { BackgroundEditor } from './BackgroundEditor';
 import { PageSeoPanel } from './PageSeoPanel';
 import { PaginationSettingsPanel } from './PaginationSettingsPanel';
 import { ResilientImage } from './ResilientImage';
+import { BookingEmailNotifyCard, SmtpSettingsPanel } from './SmtpSettingsPanel';
 
 export type CMSTabId =
   | 'overview'
@@ -206,8 +209,9 @@ export function CMSDashboard({
   const [bgZoneGroup, setBgZoneGroup] = useState<'all' | 'home' | 'chung' | 'subpages'>('all');
   const [expandedBgZone, setExpandedBgZone] = useState<BackgroundZoneKey | null>('heroKeyFacts');
   const [settingsSubTab, setSettingsSubTab] = useState<
-    'theme' | 'backgrounds' | 'pagination' | 'seo' | 'languages' | 'backup'
+    'theme' | 'backgrounds' | 'pagination' | 'seo' | 'languages' | 'smtp' | 'backup'
   >('theme');
+  const [smtpSettings, setSmtpSettings] = useState<SmtpSettingsPublic | null>(null);
 
   const updateZoneBackground = useCallback(
     (zoneKey: BackgroundZoneKey, nextConfig: BackgroundStyleConfig | undefined) => {
@@ -244,6 +248,13 @@ export function CMSDashboard({
       })
       .catch(() => {
         // Handled cleanly inside AdminProfileTab if visited
+      });
+    fetchAdminSmtpSettings(adminToken)
+      .then((smtp) => {
+        if (!cancelled) setSmtpSettings(smtp);
+      })
+      .catch(() => {
+        // Handled inside SmtpSettingsPanel if visited
       });
     return () => {
       cancelled = true;
@@ -4002,112 +4013,125 @@ export function CMSDashboard({
 
           {/* 7. BOOKINGS */}
           {activeTab === 'bookings' && (
-            <div className="max-w-5xl bg-white border border-neutral-200 rounded-xl overflow-hidden">
-              <div className="px-6 py-4 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-neutral-900">
-                    Yêu cầu Đặt phòng từ Website
-                  </h2>
-                  <p className="text-xs text-neutral-500 mt-0.5">
-                    Quản lý các lượt đặt phòng gửi qua nút “Xem phòng” / “Tất cả phòng”.
-                  </p>
-                </div>
-                <div className="flex items-center gap-1 p-0.5 bg-neutral-100 rounded-lg">
-                  {(['all', 'pending', 'confirmed', 'completed'] as const).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setBookingFilter(st)}
-                      className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
-                        bookingFilter === st
-                          ? 'bg-white text-neutral-900 shadow-sm'
-                          : 'text-neutral-600'
-                      }`}
-                    >
-                      {st === 'all' ? 'Tất cả' : BOOKING_STATUS_META[st].label}
-                    </button>
-                  ))}
-                </div>
-              </div>
+            <div className="max-w-5xl space-y-5">
+              <BookingEmailNotifyCard
+                adminToken={adminToken}
+                smtp={smtpSettings}
+                onSmtpUpdated={setSmtpSettings}
+                onOpenSmtpConfig={() => {
+                  setActiveTab('settings');
+                  setSettingsSubTab('smtp');
+                }}
+                onNotify={onNotify}
+              />
 
-              {filteredBookings.length === 0 ? (
-                <div className="py-12 text-center text-sm text-neutral-500">
-                  Chưa có yêu cầu đặt phòng nào.
+              <div className="bg-white border border-neutral-200 rounded-xl overflow-hidden">
+                <div className="px-6 py-4 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-neutral-900">
+                      Yêu cầu Đặt phòng từ Website
+                    </h2>
+                    <p className="text-xs text-neutral-500 mt-0.5">
+                      Quản lý các lượt đặt phòng gửi qua nút “Xem phòng” / “Tất cả phòng”.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1 p-0.5 bg-neutral-100 rounded-lg">
+                    {(['all', 'pending', 'confirmed', 'completed'] as const).map((st) => (
+                      <button
+                        key={st}
+                        type="button"
+                        onClick={() => setBookingFilter(st)}
+                        className={`px-3 py-1.5 text-xs font-medium rounded-md whitespace-nowrap ${
+                          bookingFilter === st
+                            ? 'bg-white text-neutral-900 shadow-sm'
+                            : 'text-neutral-600'
+                        }`}
+                      >
+                        {st === 'all' ? 'Tất cả' : BOOKING_STATUS_META[st].label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-neutral-200 bg-neutral-50 text-[11px] font-semibold text-neutral-500">
-                        <th className="py-3 px-4">Khách hàng</th>
-                        <th className="py-3 px-4">Hạng phòng</th>
-                        <th className="py-3 px-4">Lưu trú</th>
-                        <th className="py-3 px-4">Trạng thái</th>
-                        <th className="py-3 px-4 text-right">Xóa</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-neutral-100 text-xs">
-                      {filteredBookings.map((bk) => (
-                        <tr key={bk.id}>
-                          <td className="py-3.5 px-4">
-                            <p className="font-semibold text-neutral-900">{bk.guestName}</p>
-                            <p className="text-neutral-500 tabular-nums">
-                              {bk.phone} · {bk.email}
-                            </p>
-                            {bk.notes && (
-                              <p className="text-neutral-600 mt-1 italic">“{bk.notes}”</p>
-                            )}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <p className="font-medium text-neutral-900">{bk.roomName}</p>
-                            <p className="text-neutral-500 tabular-nums">{bk.guests} khách</p>
-                          </td>
-                          <td className="py-3.5 px-4 tabular-nums">
-                            {bk.checkIn} → {bk.checkOut}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <select
-                              value={bk.status}
-                              onChange={(e) =>
-                                onUpdateState((prev) => ({
-                                  ...prev,
-                                  bookings: prev.bookings.map((item) =>
-                                    item.id === bk.id
-                                      ? { ...item, status: e.target.value as BookingStatus }
-                                      : item
-                                  ),
-                                }))
-                              }
-                              className={`px-2.5 py-1 text-xs font-medium bg-white border border-neutral-200 rounded-md ${
-                                BOOKING_STATUS_META[bk.status].textClass
-                              }`}
-                            >
-                              <option value="pending">Chờ xác nhận</option>
-                              <option value="confirmed">Đã xác nhận</option>
-                              <option value="completed">Đã hoàn thành</option>
-                            </select>
-                          </td>
-                          <td className="py-3.5 px-4 text-right">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onUpdateState((prev) => ({
-                                  ...prev,
-                                  bookings: prev.bookings.filter((item) => item.id !== bk.id),
-                                }));
-                                onNotify('Đã xóa yêu cầu đặt phòng.');
-                              }}
-                              className="p-1.5 text-neutral-400 hover:text-red-600"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </td>
+
+                {filteredBookings.length === 0 ? (
+                  <div className="py-12 text-center text-sm text-neutral-500">
+                    Chưa có yêu cầu đặt phòng nào.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-neutral-200 bg-neutral-50 text-[11px] font-semibold text-neutral-500">
+                          <th className="py-3 px-4">Khách hàng</th>
+                          <th className="py-3 px-4">Hạng phòng</th>
+                          <th className="py-3 px-4">Lưu trú</th>
+                          <th className="py-3 px-4">Trạng thái</th>
+                          <th className="py-3 px-4 text-right">Xóa</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+                      </thead>
+                      <tbody className="divide-y divide-neutral-100 text-xs">
+                        {filteredBookings.map((bk) => (
+                          <tr key={bk.id}>
+                            <td className="py-3.5 px-4">
+                              <p className="font-semibold text-neutral-900">{bk.guestName}</p>
+                              <p className="text-neutral-500 tabular-nums">
+                                {bk.phone} · {bk.email}
+                              </p>
+                              {bk.notes && (
+                                <p className="text-neutral-600 mt-1 italic">“{bk.notes}”</p>
+                              )}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <p className="font-medium text-neutral-900">{bk.roomName}</p>
+                              <p className="text-neutral-500 tabular-nums">{bk.guests} khách</p>
+                            </td>
+                            <td className="py-3.5 px-4 tabular-nums">
+                              {bk.checkIn} → {bk.checkOut}
+                            </td>
+                            <td className="py-3.5 px-4">
+                              <select
+                                value={bk.status}
+                                onChange={(e) =>
+                                  onUpdateState((prev) => ({
+                                    ...prev,
+                                    bookings: prev.bookings.map((item) =>
+                                      item.id === bk.id
+                                        ? { ...item, status: e.target.value as BookingStatus }
+                                        : item
+                                    ),
+                                  }))
+                                }
+                                className={`px-2.5 py-1 text-xs font-medium bg-white border border-neutral-200 rounded-md ${
+                                  BOOKING_STATUS_META[bk.status].textClass
+                                }`}
+                              >
+                                <option value="pending">Chờ xác nhận</option>
+                                <option value="confirmed">Đã xác nhận</option>
+                                <option value="completed">Đã hoàn thành</option>
+                              </select>
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onUpdateState((prev) => ({
+                                    ...prev,
+                                    bookings: prev.bookings.filter((item) => item.id !== bk.id),
+                                  }));
+                                  onNotify('Đã xóa yêu cầu đặt phòng.');
+                                }}
+                                className="p-1.5 text-neutral-400 hover:text-red-600"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -4144,6 +4168,12 @@ export function CMSDashboard({
                       label: 'Đa ngôn ngữ',
                       icon: Globe,
                       badge: String(cmsState.settings.languages.length),
+                    },
+                    {
+                      id: 'smtp',
+                      label: 'Email & SMTP',
+                      icon: Mail,
+                      badge: smtpSettings?.enabled ? 'Bật' : undefined,
                     },
                     {
                       id: 'backup',
@@ -4939,6 +4969,15 @@ export function CMSDashboard({
                   </div>
                 </div>
               </div>
+              )}
+
+              {settingsSubTab === 'smtp' && (
+                <SmtpSettingsPanel
+                  adminToken={adminToken}
+                  initialSmtp={smtpSettings}
+                  onSmtpUpdated={setSmtpSettings}
+                  onNotify={onNotify}
+                />
               )}
 
               {settingsSubTab === 'backup' && (

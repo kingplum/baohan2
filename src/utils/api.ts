@@ -1,4 +1,11 @@
-import type { AdminProfile, BookingInquiry, BookingStatus, HotelCMSState } from '../types/cms';
+import type {
+  AdminProfile,
+  BookingInquiry,
+  BookingStatus,
+  HotelCMSState,
+  SmtpSettingsPublic,
+  SmtpSettingsUpdatePayload,
+} from '../types/cms';
 
 export interface AuthStatusResponse {
   authenticated: boolean;
@@ -193,5 +200,47 @@ export async function uploadMediaFile(
   });
   return parseJsonSafe<UploadedMediaResponse>(res);
 }
+
+export async function fetchAdminSmtpSettings(token: string): Promise<SmtpSettingsPublic> {
+  const res = await fetch('/api/admin/smtp', {
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  const data = await parseJsonSafe<{ smtp: SmtpSettingsPublic }>(res);
+  return data.smtp;
+}
+
+export async function saveAdminSmtpSettings(
+  payload: SmtpSettingsUpdatePayload,
+  token: string
+): Promise<SmtpSettingsPublic> {
+  const res = await fetch('/api/admin/smtp', {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe<{ smtp: SmtpSettingsPublic }>(res);
+  return data.smtp;
+}
+
+export async function sendTestAdminSmtpEmail(
+  payload: SmtpSettingsUpdatePayload & { testEmail?: string },
+  token: string
+): Promise<{ ok: boolean; accepted: string[]; message: string }> {
+  const res = await fetch('/api/admin/smtp/test', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonSafe<{ ok: boolean; accepted: string[]; message: string }>(res);
+}
+
 
 
