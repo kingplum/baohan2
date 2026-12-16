@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarCheck2,
   Check,
+  Database,
   Download,
   ExternalLink,
   Eye,
@@ -12,6 +13,7 @@ import {
   Globe,
   GripVertical,
   Image as ImageIcon,
+  Layers,
   LayoutGrid,
   LayoutList,
   Link2,
@@ -203,6 +205,9 @@ export function CMSDashboard({
   const [newLangName, setNewLangName] = useState('');
   const [bgZoneGroup, setBgZoneGroup] = useState<'all' | 'home' | 'chung' | 'subpages'>('all');
   const [expandedBgZone, setExpandedBgZone] = useState<BackgroundZoneKey | null>('heroKeyFacts');
+  const [settingsSubTab, setSettingsSubTab] = useState<
+    'theme' | 'backgrounds' | 'pagination' | 'seo' | 'languages' | 'backup'
+  >('theme');
 
   const updateZoneBackground = useCallback(
     (zoneKey: BackgroundZoneKey, nextConfig: BackgroundStyleConfig | undefined) => {
@@ -4108,7 +4113,77 @@ export function CMSDashboard({
 
           {/* 8. SETTINGS & BACKUP */}
           {activeTab === 'settings' && (
-            <div className="max-w-4xl space-y-6">
+            <div className="max-w-5xl space-y-6">
+              {/* Settings Sub-tabs Bar */}
+              <div className="flex flex-wrap items-center gap-1 p-1 bg-neutral-200/70 rounded-xl w-fit">
+                {(
+                  [
+                    {
+                      id: 'theme',
+                      label: 'Màu sắc & Thương hiệu',
+                      icon: Palette,
+                    },
+                    {
+                      id: 'backgrounds',
+                      label: 'Nền từng Section',
+                      icon: Layers,
+                      badge: customizedZonesCount > 0 ? String(customizedZonesCount) : undefined,
+                    },
+                    {
+                      id: 'pagination',
+                      label: 'Phân trang & Load More',
+                      icon: LayoutList,
+                    },
+                    {
+                      id: 'seo',
+                      label: 'SEO & Bot Index',
+                      icon: Search,
+                    },
+                    {
+                      id: 'languages',
+                      label: 'Đa ngôn ngữ',
+                      icon: Globe,
+                      badge: String(cmsState.settings.languages.length),
+                    },
+                    {
+                      id: 'backup',
+                      label: 'Sao lưu & Khôi phục',
+                      icon: Database,
+                    },
+                  ] as const
+                ).map((sub) => {
+                  const Icon = sub.icon;
+                  const isActive = settingsSubTab === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      onClick={() => setSettingsSubTab(sub.id)}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${
+                        isActive
+                          ? 'bg-white text-[#4A2E14] shadow-sm'
+                          : 'text-neutral-600 hover:text-neutral-900'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{sub.label}</span>
+                      {'badge' in sub && sub.badge && (
+                        <span
+                          className={`px-1.5 py-0.5 text-[10px] font-semibold rounded tabular-nums ${
+                            isActive
+                              ? 'bg-[#FAF6EE] text-[#8A6B3E] border border-[#E5D5BE]'
+                              : 'bg-neutral-300/60 text-neutral-700'
+                          }`}
+                        >
+                          {sub.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {settingsSubTab === 'theme' && (
               <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-5">
                 <div>
                   <h2 className="text-sm font-semibold text-neutral-900">
@@ -4364,8 +4439,10 @@ export function CMSDashboard({
                   </div>
                 </div>
               </div>
+              )}
 
               {/* Per-Section / Per-Region Background Customizer */}
+              {settingsSubTab === 'backgrounds' && (
               <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div>
@@ -4515,21 +4592,26 @@ export function CMSDashboard({
                   })}
                 </div>
               </div>
+              )}
 
-              <PageSeoPanel
-                cmsState={cmsState}
-                onUpdateState={onUpdateState}
-                onOpenMediaPicker={onOpenMediaPicker}
-                onNotify={onNotify}
-              />
+              {settingsSubTab === 'pagination' && (
+                <PaginationSettingsPanel
+                  cmsState={cmsState}
+                  onUpdateState={onUpdateState}
+                  onNotify={onNotify}
+                />
+              )}
 
-              <PaginationSettingsPanel
-                cmsState={cmsState}
-                onUpdateState={onUpdateState}
-                onNotify={onNotify}
-              />
+              {settingsSubTab === 'seo' && (
+                <div className="space-y-6">
+                  <PageSeoPanel
+                    cmsState={cmsState}
+                    onUpdateState={onUpdateState}
+                    onOpenMediaPicker={onOpenMediaPicker}
+                    onNotify={onNotify}
+                  />
 
-              <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
+                  <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -4657,8 +4739,11 @@ export function CMSDashboard({
                     </p>
                   </div>
                 </div>
-              </div>
+                  </div>
+                </div>
+              )}
 
+              {settingsSubTab === 'languages' && (
               <div className="bg-white border border-neutral-200 rounded-xl p-6 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
@@ -4854,7 +4939,9 @@ export function CMSDashboard({
                   </div>
                 </div>
               </div>
+              )}
 
+              {settingsSubTab === 'backup' && (
               <div className="bg-white border border-neutral-200 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-sm font-semibold text-neutral-900">
@@ -4923,6 +5010,7 @@ export function CMSDashboard({
                   )}
                 </div>
               </div>
+              )}
             </div>
           )}
 
