@@ -1,10 +1,13 @@
 import { ArrowLeft, ArrowRight, Calendar, Clock } from 'lucide-react';
+import { useRef } from 'react';
 import { HotelCMSState, SitePageId } from '../types/cms';
 import {
   getEffectiveThemeColors,
   resolveZoneBackgroundStyle,
 } from '../utils/backgroundStyle';
+import { useListPagination } from '../utils/pagination';
 import { resolveMedia } from '../utils/storage';
+import { ListPaginationBar } from './ListPaginationBar';
 import { ResilientImage } from './ResilientImage';
 
 interface NewsPageProps {
@@ -23,6 +26,18 @@ export function NewsPage({
   const theme = getEffectiveThemeColors(cmsState.settings);
   const bgStyle = (zone: Parameters<typeof resolveZoneBackgroundStyle>[0]) =>
     resolveZoneBackgroundStyle(zone, cmsState.settings, cmsState.mediaLibrary);
+  const newsSectionRef = useRef<HTMLElement>(null);
+  const testimonialsSectionRef = useRef<HTMLElement>(null);
+
+  const { visibleItems: visibleArticles, paginationProps: newsPaginationProps } =
+    useListPagination(cmsState.newsArticles, cmsState.settings, 'news', {
+      scrollTargetRef: newsSectionRef,
+    });
+  const { visibleItems: visibleTestimonials, paginationProps: testimonialsPaginationProps } =
+    useListPagination(cmsState.testimonials, cmsState.settings, 'testimonials', {
+      scrollTargetRef: testimonialsSectionRef,
+    });
+
   const selectedArticle = selectedArticleId
     ? cmsState.newsArticles.find((a) => a.id === selectedArticleId)
     : undefined;
@@ -180,7 +195,7 @@ export function NewsPage({
       </section>
 
       {/* News Grid */}
-      <section className="py-14 lg:py-20" style={bgStyle('newsList')}>
+      <section ref={newsSectionRef} className="py-14 lg:py-20" style={bgStyle('newsList')}>
         <div className="max-w-6xl mx-auto px-5 md:px-8">
           <div className="mb-8">
             <p className="font-accent italic font-semibold text-lg md:text-xl text-[#583011]">
@@ -192,7 +207,7 @@ export function NewsPage({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {cmsState.newsArticles.map((article) => {
+            {visibleArticles.map((article) => {
               const media = resolveMedia(cmsState.mediaLibrary, article.mediaId);
               return (
                 <article
@@ -246,11 +261,17 @@ export function NewsPage({
               );
             })}
           </div>
+
+          <ListPaginationBar {...newsPaginationProps} />
         </div>
       </section>
 
       {/* Guest Testimonials Section */}
-      <section className="py-14 lg:py-20" style={bgStyle('newsTestimonials')}>
+      <section
+        ref={testimonialsSectionRef}
+        className="py-14 lg:py-20"
+        style={bgStyle('newsTestimonials')}
+      >
         <div className="max-w-6xl mx-auto px-5 md:px-8">
           <div className="mb-8">
             <p className="font-accent italic font-semibold text-lg md:text-xl text-[#583011]">
@@ -262,7 +283,7 @@ export function NewsPage({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {cmsState.testimonials.map((t) => (
+            {visibleTestimonials.map((t) => (
               <div
                 key={t.id}
                 className="bg-[#FAF6EE] border border-[#E2D3B8] p-6 flex flex-col justify-between"
@@ -279,6 +300,8 @@ export function NewsPage({
               </div>
             ))}
           </div>
+
+          <ListPaginationBar {...testimonialsPaginationProps} />
         </div>
       </section>
     </div>

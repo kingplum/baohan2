@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { GalleryCategory, GalleryItem, HotelCMSState } from '../types/cms';
 import { resolveZoneBackgroundStyle } from '../utils/backgroundStyle';
+import { useListPagination } from '../utils/pagination';
 import { resolveMedia } from '../utils/storage';
 import { GallerySliderModal, SliderPhotoItem } from './GallerySliderModal';
+import { ListPaginationBar } from './ListPaginationBar';
 import { ResilientImage } from './ResilientImage';
 
 interface GalleryPageProps {
@@ -24,6 +26,8 @@ export function GalleryPage({ cmsState }: GalleryPageProps) {
     initialIndex: number;
   } | null>(null);
 
+  const gallerySectionRef = useRef<HTMLElement>(null);
+
   const filteredGallery = useMemo(
     () =>
       selectedCategory === 'all'
@@ -31,6 +35,12 @@ export function GalleryPage({ cmsState }: GalleryPageProps) {
         : cmsState.gallery.filter((g) => (g.category || 'Hoạt động') === selectedCategory),
     [cmsState.gallery, selectedCategory]
   );
+
+  const { visibleItems: visibleGallery, paginationProps: galleryPaginationProps } =
+    useListPagination(filteredGallery, cmsState.settings, 'gallery', {
+      resetKey: selectedCategory,
+      scrollTargetRef: gallerySectionRef,
+    });
 
   const openItemSlider = (item: GalleryItem, idx: number) => {
     const uniqueMediaIds = Array.from(
@@ -76,6 +86,7 @@ export function GalleryPage({ cmsState }: GalleryPageProps) {
 
   return (
     <section
+      ref={gallerySectionRef}
       className="py-10 md:py-16 lg:py-20"
       style={resolveZoneBackgroundStyle('galleryPage', cmsState.settings, cmsState.mediaLibrary)}
     >
@@ -116,13 +127,17 @@ export function GalleryPage({ cmsState }: GalleryPageProps) {
 
         {/* Clean Editorial Photo Grid: 2 Columns on Mobile, 4 Columns on PC */}
         <div className="mt-6 md:mt-10 grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-6 md:gap-x-6 md:gap-y-8">
-          {filteredGallery.map((gal, idx) => {
+          {visibleGallery.map((gal) => {
             const media = resolveMedia(cmsState.mediaLibrary, gal.mediaId);
+            const fullIdx = Math.max(
+              0,
+              filteredGallery.findIndex((item) => item.id === gal.id)
+            );
             return (
               <button
                 key={gal.id}
                 type="button"
-                onClick={() => openItemSlider(gal, idx)}
+                onClick={() => openItemSlider(gal, fullIdx)}
                 aria-label={`Xem bộ ảnh ${gal.caption}`}
                 className="group text-left block w-full focus:outline-none focus-visible:ring-2 focus-visible:ring-[#A47B48]"
               >
@@ -141,6 +156,8 @@ export function GalleryPage({ cmsState }: GalleryPageProps) {
             );
           })}
         </div>
+
+        <ListPaginationBar {...galleryPaginationProps} />
       </div>
 
       {/* Popup Slider Viewer */}

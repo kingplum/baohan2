@@ -316,6 +316,38 @@ export interface PageSeoConfig {
   ogImageUrl?: string;
 }
 
+export type PaginationMode = 'none' | 'pagination' | 'load_more';
+export type PaginationListKey = 'rooms' | 'gallery' | 'news' | 'testimonials';
+
+export interface PaginationListConfig {
+  mode: PaginationMode;
+  perPage: number;
+  prevText?: string;
+  nextText?: string;
+  loadMoreText?: string;
+  collapseText?: string;
+  buttonBgColor?: string;
+  buttonTextColor?: string;
+  buttonBorderColor?: string;
+  activeBgColor?: string;
+  activeTextColor?: string;
+}
+
+export interface PaginationSettings {
+  prevText: string;
+  nextText: string;
+  loadMoreText: string;
+  collapseText: string;
+  summaryTemplate: string;
+  showSummary: boolean;
+  buttonBgColor?: string;
+  buttonTextColor?: string;
+  buttonBorderColor?: string;
+  activeBgColor?: string;
+  activeTextColor?: string;
+  lists: Partial<Record<PaginationListKey, PaginationListConfig>>;
+}
+
 export interface SiteSettings {
   brandName: string;
   brandSub: string;
@@ -325,6 +357,7 @@ export interface SiteSettings {
   customSurfaceAlt?: string;
   backgrounds?: Partial<Record<BackgroundZoneKey, BackgroundStyleConfig>>;
   pageSeo?: Partial<Record<SitePageId, PageSeoConfig>>;
+  pagination?: PaginationSettings;
   copyrightText: string;
   languages: SiteLanguage[];
   allowSearchIndexing: boolean;

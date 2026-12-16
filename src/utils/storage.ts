@@ -30,6 +30,12 @@ export function loadCMSState(): HotelCMSState {
           typeof parsed.settings.pageSeo === 'object'
             ? parsed.settings.pageSeo
             : {},
+        pagination:
+          parsed.settings &&
+          parsed.settings.pagination &&
+          typeof parsed.settings.pagination === 'object'
+            ? parsed.settings.pagination
+            : undefined,
         languages:
           parsed.settings &&
           Array.isArray(parsed.settings.languages) &&

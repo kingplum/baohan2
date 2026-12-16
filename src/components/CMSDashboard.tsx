@@ -75,6 +75,7 @@ import {
 import { AdminProfileTab } from './AdminProfileTab';
 import { BackgroundEditor } from './BackgroundEditor';
 import { PageSeoPanel } from './PageSeoPanel';
+import { PaginationSettingsPanel } from './PaginationSettingsPanel';
 import { ResilientImage } from './ResilientImage';
 
 export type CMSTabId =
@@ -4519,6 +4520,12 @@ export function CMSDashboard({
                 cmsState={cmsState}
                 onUpdateState={onUpdateState}
                 onOpenMediaPicker={onOpenMediaPicker}
+                onNotify={onNotify}
+              />
+
+              <PaginationSettingsPanel
+                cmsState={cmsState}
+                onUpdateState={onUpdateState}
                 onNotify={onNotify}
               />
 

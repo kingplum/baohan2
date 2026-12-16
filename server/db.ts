@@ -120,6 +120,12 @@ export function normalizeCmsState(raw: Partial<HotelCMSState> | null | undefined
         typeof raw.settings.pageSeo === 'object'
           ? raw.settings.pageSeo
           : {},
+      pagination:
+        raw.settings &&
+        raw.settings.pagination &&
+        typeof raw.settings.pagination === 'object'
+          ? raw.settings.pagination
+          : undefined,
       languages:
         raw.settings &&
         Array.isArray(raw.settings.languages) &&

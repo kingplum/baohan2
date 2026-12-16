@@ -14,14 +14,16 @@ import {
   Users,
   Wifi,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HotelCMSState, InlineEditTarget, SitePageId } from '../types/cms';
 import {
   getEffectiveThemeColors,
   resolveRoomFeaturedBadgeStyle,
   resolveZoneBackgroundStyle,
 } from '../utils/backgroundStyle';
+import { useListPagination } from '../utils/pagination';
 import { resolveMedia } from '../utils/storage';
+import { ListPaginationBar } from './ListPaginationBar';
 import { ResilientImage } from './ResilientImage';
 
 interface RoomsPageProps {
@@ -52,6 +54,14 @@ export function RoomsPage({
 
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
   const [otherMobileIdx, setOtherMobileIdx] = useState(0);
+  const roomsListRef = useRef<HTMLElement>(null);
+
+  const { visibleItems: visibleRooms, paginationProps: roomsPaginationProps } = useListPagination(
+    cmsState.rooms,
+    cmsState.settings,
+    'rooms',
+    { tone: 'onDark', scrollTargetRef: roomsListRef }
+  );
 
   useEffect(() => {
     setActivePhotoIdx(0);
@@ -556,6 +566,7 @@ export function RoomsPage({
   // ROOMS LIST PAGE (/phong)
   return (
     <section
+      ref={roomsListRef}
       className="border-b border-white/25 py-10 md:py-16 lg:py-20"
       style={roomsCatalogStyle}
     >
@@ -570,7 +581,7 @@ export function RoomsPage({
         </div>
 
         <div className="mt-7 md:mt-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-6">
-          {cmsState.rooms.map((room) => {
+          {visibleRooms.map((room) => {
             const cover = resolveMedia(cmsState.mediaLibrary, room.coverMediaId);
             return (
               <div
@@ -618,6 +629,8 @@ export function RoomsPage({
             );
           })}
         </div>
+
+        <ListPaginationBar {...roomsPaginationProps} />
       </div>
     </section>
   );
