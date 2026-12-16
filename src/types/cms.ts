@@ -407,14 +407,24 @@ export interface AdminProfile {
   updatedAt: string;
 }
 
+export type MailerType = 'gmail_oauth' | 'smtp';
+
 export interface SmtpSettingsPublic {
   enabled: boolean;
+  mailerType: MailerType;
   host: string;
   port: number;
   secure: boolean;
   user: string;
   hasPassword: boolean;
   usesEnvFallback: boolean;
+  gmailClientId: string;
+  hasGmailClientSecret: boolean;
+  gmailUsesEnvFallback: boolean;
+  gmailConnected: boolean;
+  gmailConnectedEmail: string;
+  gmailConnectedAt: string;
+  gmailRedirectUri?: string;
   fromName: string;
   fromEmail: string;
   notifyOnBooking: boolean;
@@ -426,12 +436,17 @@ export interface SmtpSettingsPublic {
 
 export interface SmtpSettingsUpdatePayload {
   enabled?: boolean;
+  mailerType?: MailerType;
   host?: string;
   port?: number;
   secure?: boolean;
   user?: string;
   password?: string;
   clearPassword?: boolean;
+  gmailClientId?: string;
+  gmailClientSecret?: string;
+  clearGmailClientSecret?: boolean;
+  disconnectGmail?: boolean;
   fromName?: string;
   fromEmail?: string;
   notifyOnBooking?: boolean;
@@ -439,4 +454,5 @@ export interface SmtpSettingsUpdatePayload {
   bookingSubjectPrefix?: string;
   sendGuestConfirmation?: boolean;
 }
+
 

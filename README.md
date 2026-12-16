@@ -107,7 +107,7 @@ pm2 save
 
 Khi có cập nhật code mới sau này, chỉ cần chạy:
 ```bash
-git fetch origin main && git reset --hard origin/main && npm run build && pm2 restart baohan-hotel --update-env
+git fetch origin main && git reset --hard origin/main && npm install && npm run build && pm2 restart baohan-hotel --update-env
 ```
 
 ---

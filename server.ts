@@ -17,11 +17,24 @@ import {
   saveAdminPasscodeHashOnce,
   saveAdminProfile,
   saveCmsDocument,
+  saveGmailOAuthConnection,
   saveSmtpConfig,
   toPublicSmtpSettings,
   updateAdminPasscodeHash,
   updateBookingStatus,
 } from './server/db.ts';
+import {
+  buildGoogleGmailAuthorizeUrl,
+  consumeGmailOAuthState,
+  createGmailOAuthState,
+  exchangeGoogleCodeForTokens,
+  fetchGoogleUserEmail,
+  GMAIL_OAUTH_CALLBACK_PATH,
+  GMAIL_STATE_COOKIE_NAME,
+  parseCookieHeader,
+  renderGmailOAuthCallbackHtml,
+  resolveGmailRedirectUri,
+} from './server/gmailOAuth.ts';
 import {
   formatFriendlySmtpError,
   parseRecipientEmails,
@@ -580,11 +593,11 @@ async function startServer(): Promise<void> {
     }
   });
 
-  // Protected SMTP & Booking Email Notification Settings
-  app.get('/api/admin/smtp', requireAdmin, async (_req, res) => {
+  // Protected SMTP & Booking Email Notification Settings (supports both Gmail OAuth 2.0 & classic SMTP)
+  app.get('/api/admin/smtp', requireAdmin, async (req, res) => {
     try {
       const stored = await getSmtpConfig();
-      res.json({ smtp: toPublicSmtpSettings(stored) });
+      res.json({ smtp: toPublicSmtpSettings(stored, resolveGmailRedirectUri(req)) });
     } catch (err) {
       console.error('GET /api/admin/smtp failed:', err);
       res.status(500).json({ error: 'Không thể tải cấu hình email SMTP.' });
@@ -597,13 +610,16 @@ async function startServer(): Promise<void> {
       const update: SmtpSettingsUpdatePayload = {};
 
       if (typeof body.enabled === 'boolean') update.enabled = body.enabled;
+      if (body.mailerType === 'gmail_oauth' || body.mailerType === 'smtp') {
+        update.mailerType = body.mailerType;
+      }
       if (typeof body.notifyOnBooking === 'boolean') update.notifyOnBooking = body.notifyOnBooking;
       if (typeof body.sendGuestConfirmation === 'boolean') {
         update.sendGuestConfirmation = body.sendGuestConfirmation;
       }
       if (typeof body.secure === 'boolean') update.secure = body.secure;
 
-      if (typeof body.host === 'string') {
+      if (typeof body.host === 'string' && body.host.trim()) {
         const hostCheck = validateSmtpHost(body.host);
         if (!hostCheck.ok) {
           res.status(400).json({ error: hostCheck.error });
@@ -629,6 +645,20 @@ async function startServer(): Promise<void> {
         update.clearPassword = true;
       } else if (typeof body.password === 'string' && body.password.length > 0) {
         update.password = body.password.slice(0, 500);
+      }
+
+      if (typeof body.gmailClientId === 'string') {
+        update.gmailClientId = body.gmailClientId.trim().slice(0, 300);
+      }
+
+      if (body.clearGmailClientSecret === true) {
+        update.clearGmailClientSecret = true;
+      } else if (typeof body.gmailClientSecret === 'string' && body.gmailClientSecret.trim().length > 0) {
+        update.gmailClientSecret = body.gmailClientSecret.trim().slice(0, 300);
+      }
+
+      if (body.disconnectGmail === true) {
+        update.disconnectGmail = true;
       }
 
       if (typeof body.fromName === 'string') {
@@ -660,10 +690,166 @@ async function startServer(): Promise<void> {
       }
 
       const saved = await saveSmtpConfig(update);
-      res.json({ smtp: toPublicSmtpSettings(saved) });
+      res.json({ smtp: toPublicSmtpSettings(saved, resolveGmailRedirectUri(req)) });
     } catch (err) {
       console.error('PUT /api/admin/smtp failed:', err);
       res.status(500).json({ error: 'Không thể lưu cấu hình email SMTP.' });
+    }
+  });
+
+  // Start Google / Gmail OAuth 2.0 popup consent flow (WP Mail SMTP style)
+  app.post('/api/admin/smtp/gmail/auth-url', requireAdmin, async (req, res) => {
+    try {
+      const stored = await getSmtpConfig();
+      const clientId = (
+        stored.gmailClientId ||
+        process.env.GMAIL_OAUTH_CLIENT_ID?.trim() ||
+        ''
+      ).trim();
+      const clientSecret = (
+        stored.gmailClientSecret ||
+        process.env.GMAIL_OAUTH_CLIENT_SECRET?.trim() ||
+        ''
+      ).trim();
+
+      if (!clientId || !clientSecret) {
+        res.status(400).json({
+          error:
+            'Vui lòng nhập đầy đủ Client ID và Client Secret (và bấm Lưu) trước khi kết nối Gmail.',
+        });
+        return;
+      }
+
+      const redirectUri = resolveGmailRedirectUri(req);
+      const { state, nonce } = createGmailOAuthState(redirectUri);
+      const isHttps = redirectUri.startsWith('https://');
+
+      res.cookie(GMAIL_STATE_COOKIE_NAME, nonce, {
+        httpOnly: true,
+        secure: isHttps,
+        sameSite: isHttps ? 'none' : 'lax',
+        path: GMAIL_OAUTH_CALLBACK_PATH,
+        maxAge: 10 * 60 * 1000,
+      });
+
+      const url = buildGoogleGmailAuthorizeUrl({
+        clientId,
+        redirectUri,
+        state,
+      });
+
+      res.json({ url, redirectUri });
+    } catch (err) {
+      console.error('POST /api/admin/smtp/gmail/auth-url failed:', err);
+      res.status(500).json({ error: 'Không thể khởi tạo liên kết cấp quyền Gmail.' });
+    }
+  });
+
+  // Disconnect Gmail OAuth tokens
+  app.post('/api/admin/smtp/gmail/disconnect', requireAdmin, async (req, res) => {
+    try {
+      const saved = await saveSmtpConfig({ disconnectGmail: true });
+      res.json({ smtp: toPublicSmtpSettings(saved, resolveGmailRedirectUri(req)) });
+    } catch (err) {
+      console.error('POST /api/admin/smtp/gmail/disconnect failed:', err);
+      res.status(500).json({ error: 'Không thể ngắt kết nối Gmail.' });
+    }
+  });
+
+  // Google OAuth 2.0 callback handler (supports both with and without trailing slash)
+  app.get([GMAIL_OAUTH_CALLBACK_PATH, `${GMAIL_OAUTH_CALLBACK_PATH}/`], async (req, res) => {
+    const errorParam = typeof req.query['error'] === 'string' ? req.query['error'] : undefined;
+    const code = typeof req.query['code'] === 'string' ? req.query['code'] : undefined;
+    const state = typeof req.query['state'] === 'string' ? req.query['state'] : undefined;
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const cookieNonce = cookies[GMAIL_STATE_COOKIE_NAME];
+
+    const fallbackRedirectUri = resolveGmailRedirectUri(req);
+    const isHttps = fallbackRedirectUri.startsWith('https://');
+    res.clearCookie(GMAIL_STATE_COOKIE_NAME, {
+      httpOnly: true,
+      secure: isHttps,
+      sameSite: isHttps ? 'none' : 'lax',
+      path: GMAIL_OAUTH_CALLBACK_PATH,
+    });
+
+    if (errorParam) {
+      const friendly =
+        errorParam === 'access_denied'
+          ? 'Bạn đã hủy cấp quyền truy cập Gmail.'
+          : `Google trả về lỗi xác thực: ${errorParam}`;
+      res.status(400).type('html').send(renderGmailOAuthCallbackHtml(false, { error: friendly }));
+      return;
+    }
+
+    const stateCheck = consumeGmailOAuthState(state, cookieNonce);
+    if (!code || !stateCheck.valid) {
+      res.status(400).type('html').send(
+        renderGmailOAuthCallbackHtml(false, {
+          error:
+            'Phiên xác thực Gmail không hợp lệ hoặc đã hết hạn (cookie bên thứ ba có thể đang bị chặn). Vui lòng thử lại.',
+        })
+      );
+      return;
+    }
+
+    try {
+      const stored = await getSmtpConfig();
+      const clientId = (
+        stored.gmailClientId ||
+        process.env.GMAIL_OAUTH_CLIENT_ID?.trim() ||
+        ''
+      ).trim();
+      const clientSecret = (
+        stored.gmailClientSecret ||
+        process.env.GMAIL_OAUTH_CLIENT_SECRET?.trim() ||
+        ''
+      ).trim();
+
+      if (!clientId || !clientSecret) {
+        res.status(400).type('html').send(
+          renderGmailOAuthCallbackHtml(false, {
+            error: 'Thiếu Client ID hoặc Client Secret trên máy chủ.',
+          })
+        );
+        return;
+      }
+
+      const tokenData = await exchangeGoogleCodeForTokens({
+        code,
+        clientId,
+        clientSecret,
+        redirectUri: stateCheck.redirectUri || fallbackRedirectUri,
+      });
+
+      const refreshToken = tokenData.refresh_token || stored.gmailRefreshToken;
+      if (!refreshToken) {
+        res.status(400).type('html').send(
+          renderGmailOAuthCallbackHtml(false, {
+            error:
+              'Google không cấp Refresh Token. Hãy thử thu hồi quyền cũ trong Google Account → Third-party access rồi kết nối lại.',
+          })
+        );
+        return;
+      }
+
+      const connectedEmail = tokenData.access_token
+        ? await fetchGoogleUserEmail(tokenData.access_token)
+        : '';
+
+      await saveGmailOAuthConnection({
+        refreshToken,
+        connectedEmail,
+      });
+
+      res
+        .status(200)
+        .type('html')
+        .send(renderGmailOAuthCallbackHtml(true, { email: connectedEmail }));
+    } catch (err) {
+      console.error('GET /auth/gmail/callback failed:', err);
+      const errMsg = err instanceof Error ? err.message : 'Đổi mã xác thực Google thất bại.';
+      res.status(500).type('html').send(renderGmailOAuthCallbackHtml(false, { error: errMsg }));
     }
   });
 
@@ -671,23 +857,34 @@ async function startServer(): Promise<void> {
     try {
       const body = (req.body ?? {}) as SmtpSettingsUpdatePayload & { testEmail?: string };
       const existing = await getSmtpConfig();
+      const candidateMailerType =
+        body.mailerType === 'gmail_oauth' || body.mailerType === 'smtp'
+          ? body.mailerType
+          : existing.mailerType;
 
-      const candidateHost = typeof body.host === 'string' && body.host.trim() ? body.host : existing.host;
-      const hostCheck = validateSmtpHost(candidateHost);
-      if (!hostCheck.ok) {
-        res.status(400).json({ error: hostCheck.error });
-        return;
-      }
+      let candidateHost = existing.host;
+      let candidatePort = existing.port;
 
-      const candidatePort = body.port !== undefined ? Number(body.port) : existing.port;
-      if (!Number.isInteger(candidatePort) || candidatePort < 1 || candidatePort > 65535) {
-        res.status(400).json({ error: 'Cổng SMTP không hợp lệ.' });
-        return;
+      if (candidateMailerType === 'smtp') {
+        const rawHost = typeof body.host === 'string' && body.host.trim() ? body.host : existing.host;
+        const hostCheck = validateSmtpHost(rawHost);
+        if (!hostCheck.ok) {
+          res.status(400).json({ error: hostCheck.error });
+          return;
+        }
+        candidateHost = hostCheck.host;
+
+        candidatePort = body.port !== undefined ? Number(body.port) : existing.port;
+        if (!Number.isInteger(candidatePort) || candidatePort < 1 || candidatePort > 65535) {
+          res.status(400).json({ error: 'Cổng SMTP không hợp lệ.' });
+          return;
+        }
       }
 
       const candidateConfig = {
         ...existing,
-        host: hostCheck.host,
+        mailerType: candidateMailerType,
+        host: candidateHost,
         port: candidatePort,
         secure: typeof body.secure === 'boolean' ? body.secure : existing.secure,
         user: typeof body.user === 'string' ? body.user.trim() : existing.user,
@@ -695,15 +892,29 @@ async function startServer(): Promise<void> {
           typeof body.password === 'string' && body.password.length > 0
             ? body.password
             : existing.password,
-        fromName: typeof body.fromName === 'string' && body.fromName.trim() ? body.fromName.trim() : existing.fromName,
+        gmailClientId:
+          typeof body.gmailClientId === 'string' && body.gmailClientId.trim()
+            ? body.gmailClientId.trim()
+            : existing.gmailClientId,
+        gmailClientSecret:
+          typeof body.gmailClientSecret === 'string' && body.gmailClientSecret.trim()
+            ? body.gmailClientSecret.trim()
+            : existing.gmailClientSecret,
+        fromName:
+          typeof body.fromName === 'string' && body.fromName.trim()
+            ? body.fromName.trim()
+            : existing.fromName,
         fromEmail: typeof body.fromEmail === 'string' ? body.fromEmail.trim() : existing.fromEmail,
-        notifyEmails: typeof body.notifyEmails === 'string' ? body.notifyEmails.trim() : existing.notifyEmails,
+        notifyEmails:
+          typeof body.notifyEmails === 'string' ? body.notifyEmails.trim() : existing.notifyEmails,
       };
 
       const targetEmail =
         (typeof body.testEmail === 'string' && body.testEmail.trim()) ||
         parseRecipientEmails(candidateConfig.notifyEmails).valid[0] ||
-        candidateConfig.user;
+        (candidateMailerType === 'gmail_oauth'
+          ? candidateConfig.gmailConnectedEmail
+          : candidateConfig.user);
 
       if (!targetEmail) {
         res.status(400).json({ error: 'Vui lòng nhập địa chỉ email nhận thử.' });

@@ -8,17 +8,24 @@ import type {
   BookingInquiry,
   BookingStatus,
   HotelCMSState,
+  MailerType,
   SmtpSettingsPublic,
   SmtpSettingsUpdatePayload,
 } from '../src/types/cms.ts';
 
 export interface SmtpConfigStored {
   enabled: boolean;
+  mailerType: MailerType;
   host: string;
   port: number;
   secure: boolean;
   user: string;
   password: string;
+  gmailClientId: string;
+  gmailClientSecret: string;
+  gmailRefreshToken: string;
+  gmailConnectedEmail: string;
+  gmailConnectedAt: string;
   fromName: string;
   fromEmail: string;
   notifyOnBooking: boolean;
@@ -39,11 +46,17 @@ interface LocalDbFile {
 
 const DEFAULT_SMTP_CONFIG: SmtpConfigStored = {
   enabled: false,
+  mailerType: 'gmail_oauth',
   host: 'smtp.gmail.com',
   port: 465,
   secure: true,
   user: '',
   password: '',
+  gmailClientId: '',
+  gmailClientSecret: '',
+  gmailRefreshToken: '',
+  gmailConnectedEmail: '',
+  gmailConnectedAt: '',
   fromName: 'Bảo Hân Hotel Hạ Long',
   fromEmail: '',
   notifyOnBooking: true,
@@ -112,8 +125,15 @@ function normalizeSmtpConfig(raw: Partial<SmtpConfigStored> | null | undefined):
     Number.isInteger(portNum) && portNum >= 1 && portNum <= 65535
       ? portNum
       : DEFAULT_SMTP_CONFIG.port;
+  const inferredMailerType: MailerType =
+    raw?.mailerType === 'smtp' || raw?.mailerType === 'gmail_oauth'
+      ? raw.mailerType
+      : raw?.user || raw?.password
+        ? 'smtp'
+        : DEFAULT_SMTP_CONFIG.mailerType;
   return {
     enabled: typeof raw?.enabled === 'boolean' ? raw.enabled : DEFAULT_SMTP_CONFIG.enabled,
+    mailerType: inferredMailerType,
     host:
       typeof raw?.host === 'string' && raw.host.trim()
         ? raw.host.trim().slice(0, 253)
@@ -122,6 +142,18 @@ function normalizeSmtpConfig(raw: Partial<SmtpConfigStored> | null | undefined):
     secure: typeof raw?.secure === 'boolean' ? raw.secure : safePort === 465,
     user: typeof raw?.user === 'string' ? raw.user.trim().slice(0, 200) : '',
     password: typeof raw?.password === 'string' ? raw.password.slice(0, 500) : '',
+    gmailClientId:
+      typeof raw?.gmailClientId === 'string' ? raw.gmailClientId.trim().slice(0, 300) : '',
+    gmailClientSecret:
+      typeof raw?.gmailClientSecret === 'string' ? raw.gmailClientSecret.trim().slice(0, 300) : '',
+    gmailRefreshToken:
+      typeof raw?.gmailRefreshToken === 'string' ? raw.gmailRefreshToken.trim().slice(0, 2000) : '',
+    gmailConnectedEmail:
+      typeof raw?.gmailConnectedEmail === 'string'
+        ? raw.gmailConnectedEmail.trim().slice(0, 200)
+        : '',
+    gmailConnectedAt:
+      typeof raw?.gmailConnectedAt === 'string' ? raw.gmailConnectedAt.trim().slice(0, 64) : '',
     fromName:
       typeof raw?.fromName === 'string' && raw.fromName.trim()
         ? raw.fromName.trim().slice(0, 120)
@@ -147,18 +179,33 @@ function normalizeSmtpConfig(raw: Partial<SmtpConfigStored> | null | undefined):
   };
 }
 
-export function toPublicSmtpSettings(stored: SmtpConfigStored): SmtpSettingsPublic {
+export function toPublicSmtpSettings(
+  stored: SmtpConfigStored,
+  gmailRedirectUri?: string
+): SmtpSettingsPublic {
   const envUser = process.env.SMTP_USER?.trim() || '';
   const envPass = process.env.SMTP_PASS?.trim() || '';
   const usesEnvFallback = Boolean(!stored.password && envPass);
+  const envGmailClientId = process.env.GMAIL_OAUTH_CLIENT_ID?.trim() || '';
+  const envGmailClientSecret = process.env.GMAIL_OAUTH_CLIENT_SECRET?.trim() || '';
+  const gmailUsesEnvFallback = Boolean(!stored.gmailClientSecret && envGmailClientSecret);
+
   return {
     enabled: stored.enabled,
+    mailerType: stored.mailerType,
     host: stored.host || process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
     port: stored.port || Number(process.env.SMTP_PORT) || 465,
     secure: stored.secure,
     user: stored.user || envUser,
     hasPassword: Boolean(stored.password || envPass),
     usesEnvFallback,
+    gmailClientId: stored.gmailClientId || envGmailClientId,
+    hasGmailClientSecret: Boolean(stored.gmailClientSecret || envGmailClientSecret),
+    gmailUsesEnvFallback,
+    gmailConnected: Boolean(stored.gmailRefreshToken),
+    gmailConnectedEmail: stored.gmailConnectedEmail,
+    gmailConnectedAt: stored.gmailConnectedAt,
+    gmailRedirectUri,
     fromName: stored.fromName,
     fromEmail: stored.fromEmail || process.env.SMTP_FROM_EMAIL?.trim() || '',
     notifyOnBooking: stored.notifyOnBooking,
@@ -894,10 +941,25 @@ export async function saveSmtpConfig(
     nextPassword = input.password;
   }
 
+  let nextGmailSecret = existing.gmailClientSecret;
+  if (input.clearGmailClientSecret) {
+    nextGmailSecret = '';
+  } else if (typeof input.gmailClientSecret === 'string' && input.gmailClientSecret.trim().length > 0) {
+    nextGmailSecret = input.gmailClientSecret.trim();
+  }
+
+  const nextRefreshToken = input.disconnectGmail ? '' : existing.gmailRefreshToken;
+  const nextConnectedEmail = input.disconnectGmail ? '' : existing.gmailConnectedEmail;
+  const nextConnectedAt = input.disconnectGmail ? '' : existing.gmailConnectedAt;
+
   const next = normalizeSmtpConfig({
     ...existing,
     ...input,
     password: nextPassword,
+    gmailClientSecret: nextGmailSecret,
+    gmailRefreshToken: nextRefreshToken,
+    gmailConnectedEmail: nextConnectedEmail,
+    gmailConnectedAt: nextConnectedAt,
     updatedAt: now,
   });
   next.updatedAt = now;
@@ -918,5 +980,43 @@ export async function saveSmtpConfig(
   );
   return next;
 }
+
+export async function saveGmailOAuthConnection(params: {
+  refreshToken: string;
+  connectedEmail: string;
+}): Promise<SmtpConfigStored> {
+  await ensureReady();
+  const existing = await getSmtpConfig();
+  const now = new Date().toISOString();
+
+  const next = normalizeSmtpConfig({
+    ...existing,
+    enabled: true,
+    mailerType: 'gmail_oauth',
+    gmailRefreshToken: params.refreshToken || existing.gmailRefreshToken,
+    gmailConnectedEmail: params.connectedEmail || existing.gmailConnectedEmail,
+    gmailConnectedAt: now,
+    fromEmail: existing.fromEmail || params.connectedEmail || existing.gmailConnectedEmail,
+    updatedAt: now,
+  });
+  next.updatedAt = now;
+
+  if (!isMySqlConfigured()) {
+    const db = await readLocalDb();
+    db.smtpConfig = next;
+    await writeLocalDb(db);
+    return next;
+  }
+
+  const db = getPool();
+  await db.execute(
+    `INSERT INTO hotel_smtp_config (id, payload, updated_at)
+     VALUES (?, ?, ?)
+     ON DUPLICATE KEY UPDATE payload = VALUES(payload), updated_at = VALUES(updated_at)`,
+    ['default', JSON.stringify(next), next.updatedAt]
+  );
+  return next;
+}
+
 
 

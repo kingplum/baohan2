@@ -242,5 +242,30 @@ export async function sendTestAdminSmtpEmail(
   return parseJsonSafe<{ ok: boolean; accepted: string[]; message: string }>(res);
 }
 
+export async function requestGmailOAuthUrl(
+  token: string
+): Promise<{ url: string; redirectUri: string }> {
+  const res = await fetch('/api/admin/smtp/gmail/auth-url', {
+    method: 'POST',
+    credentials: 'include',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  return parseJsonSafe<{ url: string; redirectUri: string }>(res);
+}
+
+export async function disconnectGmailOAuth(token: string): Promise<SmtpSettingsPublic> {
+  const res = await fetch('/api/admin/smtp/gmail/disconnect', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+  const data = await parseJsonSafe<{ smtp: SmtpSettingsPublic }>(res);
+  return data.smtp;
+}
+
+
 
 
