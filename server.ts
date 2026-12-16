@@ -35,6 +35,7 @@ import {
   renderGmailOAuthCallbackHtml,
   resolveGmailRedirectUri,
 } from './server/gmailOAuth.ts';
+import { handleResponsiveImageRequest } from './server/imageOptimizer.ts';
 import {
   formatFriendlySmtpError,
   parseRecipientEmails,
@@ -230,6 +231,9 @@ async function startServer(): Promise<void> {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     res.sendFile(resolved);
   });
+
+  // On-demand cached responsive image resizing for srcset (WebP/JPEG/PNG, strictly confined to local /uploads and /assets)
+  app.get('/api/img', handleResponsiveImageRequest);
 
   function sanitizeUploadBaseName(rawHeader: unknown): string {
     if (typeof rawHeader !== 'string' || !rawHeader.trim()) {

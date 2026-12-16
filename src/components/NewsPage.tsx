@@ -110,6 +110,8 @@ export function NewsPage({
             <ResilientImage
               src={resolveMedia(cmsState.mediaLibrary, selectedArticle.mediaId)?.url}
               alt={selectedArticle.title}
+              sizes="(max-width: 1024px) 100vw, 896px"
+              priority
               className="w-full h-full object-cover"
             />
           </div>
@@ -177,6 +179,8 @@ export function NewsPage({
           src={heroMedia?.url}
           alt="Tin tức Bảo Hân Hotel"
           fallbackTitle={cmsState.settings.brandName}
+          sizes="100vw"
+          priority
           className="absolute inset-0 w-full h-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-[#110D0A]/90 via-[#110D0A]/65 to-black/30" />

@@ -160,6 +160,8 @@ export function RoomsPage({
                     src={activeMedia?.url}
                     alt={selectedRoom.name}
                     fallbackTitle={selectedRoom.name}
+                    sizes="(max-width: 1024px) 100vw, 58vw"
+                    priority
                     className="w-full h-full object-cover"
                   />
 
@@ -209,6 +211,8 @@ export function RoomsPage({
                         <ResilientImage
                           src={item?.url}
                           alt={`${selectedRoom.name} ${idx + 1}`}
+                          sizes="160px"
+                          widths={[320, 480]}
                           className="w-full h-full object-cover"
                         />
                       </button>

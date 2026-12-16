@@ -777,6 +777,7 @@ export function PublicWebsite({
             src={quoteMedia?.url}
             alt={cmsState.quoteBanner.englishTitle}
             fallbackTitle={cmsState.settings.brandName}
+            sizes="100vw"
             className="absolute inset-0 w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-[#1B2B23]/75" />
@@ -1036,6 +1037,8 @@ export function PublicWebsite({
                   src={heroMedia?.url}
                   alt={heroMedia?.alt || cmsState.hero.headline}
                   fallbackTitle={cmsState.settings.brandName}
+                  sizes="100vw"
+                  priority
                   className="absolute inset-0 w-full h-full object-cover"
                 />
                 <div className="absolute inset-0 bg-gradient-to-r from-[#110D0A]/90 via-[#110D0A]/60 to-black/25" />

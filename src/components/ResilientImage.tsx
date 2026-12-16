@@ -1,11 +1,15 @@
 import { ImageOff } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { buildResponsiveImage } from '../utils/responsiveImage';
 
 interface ResilientImageProps {
   src?: string;
   alt: string;
   className?: string;
   fallbackTitle?: string;
+  sizes?: string;
+  widths?: number[];
+  priority?: boolean;
 }
 
 export function ResilientImage({
@@ -13,12 +17,27 @@ export function ResilientImage({
   alt,
   className = '',
   fallbackTitle = 'Bảo Hân Hotel',
+  sizes,
+  widths,
+  priority = false,
 }: ResilientImageProps) {
   const [hasError, setHasError] = useState(false);
+  const [useRawFallback, setUseRawFallback] = useState(false);
 
   useEffect(() => {
     setHasError(false);
+    setUseRawFallback(false);
   }, [src]);
+
+  const responsive = useMemo(
+    () =>
+      buildResponsiveImage(src, {
+        sizes,
+        widths,
+        defaultWidth: priority ? 1280 : 800,
+      }),
+    [src, sizes, widths, priority]
+  );
 
   if (!src || hasError) {
     return (
@@ -36,13 +55,27 @@ export function ResilientImage({
     );
   }
 
+  const finalSrc = useRawFallback ? src : responsive.src;
+  const finalSrcSet = useRawFallback ? undefined : responsive.srcSet;
+  const finalSizes = useRawFallback ? undefined : responsive.sizes;
+
   return (
     <img
-      src={src}
+      src={finalSrc}
+      srcSet={finalSrcSet}
+      sizes={finalSizes}
       alt={alt}
       referrerPolicy="no-referrer"
-      loading="lazy"
-      onError={() => setHasError(true)}
+      loading={priority ? 'eager' : 'lazy'}
+      decoding="async"
+      fetchPriority={priority ? 'high' : undefined}
+      onError={() => {
+        if (!useRawFallback && responsive.isOptimized) {
+          setUseRawFallback(true);
+        } else {
+          setHasError(true);
+        }
+      }}
       className={className}
     />
   );
