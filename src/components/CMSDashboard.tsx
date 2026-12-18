@@ -67,6 +67,13 @@ import {
   DifferentiatorIcon,
 } from '../utils/differentiatorIcons';
 import {
+  getArticleSlug,
+  makeUniqueSlug,
+  syncArticleSlugFromTitle,
+  updateArticleCustomSlug,
+  updateArticleTitleWithSlug,
+} from '../utils/slug';
+import {
   blobToDataUrl,
   computeMediaUsage,
   formatVND,
@@ -77,6 +84,7 @@ import {
   resolveMedia,
 } from '../utils/storage';
 import { AdminProfileTab } from './AdminProfileTab';
+import { ArticleSlugInput } from './ArticleSlugInput';
 import { BackgroundEditor } from './BackgroundEditor';
 import { PageSeoPanel } from './PageSeoPanel';
 import { PaginationSettingsPanel } from './PaginationSettingsPanel';
@@ -101,7 +109,7 @@ interface CMSDashboardProps {
   onTokenRefreshed?: (newToken: string) => void;
   onUpdateState: (updater: (prev: HotelCMSState) => HotelCMSState) => void;
   onOpenMediaPicker: (currentMediaId: string, onPicked: (newId: string) => void) => void;
-  onViewWebsite: (enableInlineEdit?: boolean, targetPage?: SitePageId) => void;
+  onViewWebsite: (enableInlineEdit?: boolean, targetPage?: SitePageId, targetSubId?: string) => void;
   onResetDefaults: () => void;
   onImportJSON: (data: HotelCMSState) => void;
   onNotify: (msg: string) => void;
@@ -3173,22 +3181,28 @@ export function CMSDashboard({
                     <button
                       type="button"
                       onClick={() =>
-                        onUpdateState((prev) => ({
-                          ...prev,
-                          newsArticles: [
-                            {
-                              id: `news-${Date.now()}`,
-                              title: 'Bài viết mới Bảo Hân Hotel',
-                              category: 'Tin hệ thống',
-                              publishedAt: new Date().toLocaleDateString('vi-VN'),
-                              readTime: '3 phút đọc',
-                              excerpt: 'Mô tả tóm tắt bài viết...',
-                              content: 'Nội dung chi tiết bài viết...',
-                              mediaId: cmsState.mediaLibrary[0]?.id || '',
-                            },
-                            ...prev.newsArticles,
-                          ],
-                        }))
+                        onUpdateState((prev) => {
+                          const defaultTitle = 'Bài viết mới Bảo Hân Hotel';
+                          const existingSlugs = prev.newsArticles.map((a) => getArticleSlug(a));
+                          const uniqueSlug = makeUniqueSlug(defaultTitle, existingSlugs);
+                          return {
+                            ...prev,
+                            newsArticles: [
+                              {
+                                id: `news-${Date.now()}`,
+                                slug: uniqueSlug,
+                                title: defaultTitle,
+                                category: 'Tin hệ thống',
+                                publishedAt: new Date().toLocaleDateString('vi-VN'),
+                                readTime: '3 phút đọc',
+                                excerpt: 'Mô tả tóm tắt bài viết...',
+                                content: 'Nội dung chi tiết bài viết...',
+                                mediaId: cmsState.mediaLibrary[0]?.id || '',
+                              },
+                              ...prev.newsArticles,
+                            ],
+                          };
+                        })
                       }
                       className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium bg-[#4A2E14] text-white rounded-lg hover:bg-[#A47B48] whitespace-nowrap"
                     >
@@ -3288,24 +3302,62 @@ export function CMSDashboard({
                         <input
                           type="text"
                           value={art.title}
+                          placeholder="Tiêu đề bài viết..."
                           onChange={(e) =>
                             onUpdateState((prev) => ({
                               ...prev,
-                              newsArticles: prev.newsArticles.map((item) =>
-                                item.id === art.id ? { ...item, title: e.target.value } : item
+                              newsArticles: updateArticleTitleWithSlug(
+                                prev.newsArticles,
+                                art.id,
+                                e.target.value
                               ),
                             }))
                           }
                           className="w-full px-3 py-1.5 text-xs font-semibold bg-white border border-neutral-200 rounded-md"
                         />
+                        <ArticleSlugInput
+                          article={art}
+                          onCommitCustomSlug={(rawSlug) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              newsArticles: updateArticleCustomSlug(
+                                prev.newsArticles,
+                                art.id,
+                                rawSlug
+                              ),
+                            }))
+                          }
+                          onSyncFromTitle={() =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              newsArticles: syncArticleSlugFromTitle(prev.newsArticles, art.id),
+                            }))
+                          }
+                          onPreviewArticle={(slug) => onViewWebsite(false, 'news', slug)}
+                        />
                         <textarea
                           rows={2}
                           value={art.excerpt}
+                          placeholder="Mô tả tóm tắt bài viết..."
                           onChange={(e) =>
                             onUpdateState((prev) => ({
                               ...prev,
                               newsArticles: prev.newsArticles.map((item) =>
                                 item.id === art.id ? { ...item, excerpt: e.target.value } : item
+                              ),
+                            }))
+                          }
+                          className="w-full px-3 py-1.5 text-xs bg-white border border-neutral-200 rounded-md"
+                        />
+                        <textarea
+                          rows={3}
+                          value={art.content}
+                          placeholder="Nội dung chi tiết bài viết..."
+                          onChange={(e) =>
+                            onUpdateState((prev) => ({
+                              ...prev,
+                              newsArticles: prev.newsArticles.map((item) =>
+                                item.id === art.id ? { ...item, content: e.target.value } : item
                               ),
                             }))
                           }

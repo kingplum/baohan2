@@ -1,5 +1,6 @@
 import { DEFAULT_CMS_DATA } from '../data/defaultCmsData';
 import { HotelCMSState, MediaItem } from '../types/cms';
+import { normalizeNewsArticles } from './slug';
 
 const STORAGE_KEY = 'baohan_hotel_cms_v2';
 
@@ -120,10 +121,11 @@ export function loadCMSState(): HotelCMSState {
           ? parsed.testimonials
           : DEFAULT_CMS_DATA.testimonials,
       bookings: Array.isArray(parsed.bookings) ? parsed.bookings : DEFAULT_CMS_DATA.bookings,
-      newsArticles:
+      newsArticles: normalizeNewsArticles(
         Array.isArray(parsed.newsArticles) && parsed.newsArticles.length > 0
           ? parsed.newsArticles
-          : DEFAULT_CMS_DATA.newsArticles,
+          : DEFAULT_CMS_DATA.newsArticles
+      ),
       landmarks:
         Array.isArray(parsed.landmarks) && parsed.landmarks.length > 0
           ? parsed.landmarks

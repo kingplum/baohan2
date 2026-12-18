@@ -50,6 +50,7 @@ import type {
   SmtpSettingsUpdatePayload,
 } from './src/types/cms.ts';
 import { buildHotelJsonLd, injectSeoIntoHtml, resolveSeoForPath } from './src/utils/seo.ts';
+import { findArticleByParam, getArticleSlug } from './src/utils/slug.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PRODUCTION = process.env.NODE_ENV === 'production';
@@ -1108,6 +1109,25 @@ async function startServer(): Promise<void> {
         const robotsValue = allow ? 'index, follow' : 'noindex, nofollow, noarchive';
         const html = await fs.promises.readFile(indexHtml, 'utf8');
         if (cms) {
+          // 301 redirect legacy /tin-tuc/news-1 or non-canonical slugs to the article's canonical title slug
+          const pathParts = req.path.split('/').filter(Boolean);
+          if (pathParts.length === 2 && pathParts[0] === 'tin-tuc') {
+            const matchedArticle = findArticleByParam(cms.newsArticles, pathParts[1]);
+            if (matchedArticle) {
+              const canonicalSlug = getArticleSlug(matchedArticle);
+              let decodedParam = pathParts[1];
+              try {
+                decodedParam = decodeURIComponent(pathParts[1]);
+              } catch {
+                decodedParam = pathParts[1];
+              }
+              if (decodedParam !== canonicalSlug) {
+                res.redirect(301, `/tin-tuc/${encodeURIComponent(canonicalSlug)}`);
+                return;
+              }
+            }
+          }
+
           const envOrigin = process.env.APP_URL?.trim().replace(/\/+$/, '');
           const host = req.get('host');
           const origin = envOrigin || (host ? `${req.protocol}://${host}` : '');

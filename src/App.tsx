@@ -30,6 +30,7 @@ import {
   saveCMSState,
 } from './utils/storage';
 import { buildHotelJsonLd, resolveSeoForPath } from './utils/seo';
+import { findArticleByParam, getArticleSlug, normalizeNewsArticles } from './utils/slug';
 
 interface MediaPickerRequest {
   currentMediaId: string;
@@ -94,7 +95,14 @@ function parseRouteFromLocation(): RouteState {
     (cleanHash && cleanHash.startsWith('/') ? cleanHash : window.location.pathname) || '/';
   const parts = rawPath.split('/').filter(Boolean);
   const head = parts[0] || '';
-  const subId = parts[1];
+  let subId: string | undefined;
+  if (parts[1]) {
+    try {
+      subId = decodeURIComponent(parts[1]);
+    } catch {
+      subId = parts[1];
+    }
+  }
 
   if (head === 'admin') return { page: 'home', isAdmin: true };
   if (head === 'phong') return { page: 'rooms', subId };
@@ -124,6 +132,7 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
+  const pendingSaveRef = useRef<{ state: HotelCMSState; token: string } | null>(null);
   const latestStateRef = useRef<HotelCMSState>(cmsState);
   latestStateRef.current = cmsState;
 
@@ -186,6 +195,19 @@ export default function App() {
       window.removeEventListener('popstate', syncFromLocation);
     };
   }, []);
+
+  // Automatically canonicalize legacy /tin-tuc/news-1 or non-canonical article URLs to their title slug
+  useEffect(() => {
+    if (route.isAdmin || route.page !== 'news' || !route.subId) return;
+    const matched = findArticleByParam(cmsState.newsArticles, route.subId);
+    if (!matched) return;
+    const canonicalSlug = getArticleSlug(matched);
+    if (route.subId !== canonicalSlug) {
+      const targetPath = `/tin-tuc/${encodeURIComponent(canonicalSlug)}`;
+      window.history.replaceState(null, '', targetPath);
+      setRoute({ page: 'news', subId: canonicalSlug, isAdmin: false });
+    }
+  }, [cmsState.newsArticles, route.isAdmin, route.page, route.subId]);
 
   useEffect(() => {
     const origin = window.location.origin;
@@ -287,21 +309,41 @@ export default function App() {
 
   const syncCmsToServer = useCallback(
     (nextState: HotelCMSState, token: string) => {
+      pendingSaveRef.current = { state: nextState, token };
       if (saveTimerRef.current !== null) {
         window.clearTimeout(saveTimerRef.current);
       }
       saveTimerRef.current = window.setTimeout(() => {
-        saveServerCms(nextState, token).catch(handleAuthFailure);
+        saveTimerRef.current = null;
+        const payload = pendingSaveRef.current;
+        pendingSaveRef.current = null;
+        if (payload) {
+          saveServerCms(payload.state, payload.token).catch(handleAuthFailure);
+        }
       }, 320);
     },
     [handleAuthFailure]
   );
 
+  const flushPendingCmsSave = useCallback(() => {
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const payload = pendingSaveRef.current;
+    pendingSaveRef.current = null;
+    if (payload) {
+      saveServerCms(payload.state, payload.token).catch(handleAuthFailure);
+    }
+  }, [handleAuthFailure]);
+
   const updateState = useCallback(
     (updater: (prev: HotelCMSState) => HotelCMSState) => {
       setCmsState((prev) => {
+        const updated = updater(prev);
         const next: HotelCMSState = {
-          ...updater(prev),
+          ...updated,
+          newsArticles: normalizeNewsArticles(updated.newsArticles),
           updatedAt: new Date().toISOString(),
         };
         const res = saveCMSState({ ...next, bookings: [] });
@@ -415,6 +457,11 @@ export default function App() {
       const merged: HotelCMSState = {
         ...DEFAULT_CMS_DATA,
         ...imported,
+        newsArticles: normalizeNewsArticles(
+          Array.isArray(imported.newsArticles) && imported.newsArticles.length > 0
+            ? imported.newsArticles
+            : DEFAULT_CMS_DATA.newsArticles
+        ),
         aboutPage: {
           ...DEFAULT_CMS_DATA.aboutPage,
           ...(imported.aboutPage ?? {}),
@@ -518,8 +565,9 @@ export default function App() {
           onOpenMediaPicker={(currentMediaId, onPicked) =>
             setMediaPickerReq({ currentMediaId, onPicked })
           }
-          onViewWebsite={(enableInline, targetPage) => {
-            handleNavigatePage(targetPage || 'home');
+          onViewWebsite={(enableInline, targetPage, targetSubId) => {
+            flushPendingCmsSave();
+            handleNavigatePage(targetPage || 'home', targetSubId);
             setInlineEditMode(Boolean(enableInline));
             setInlineTarget(null);
           }}

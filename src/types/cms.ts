@@ -83,6 +83,8 @@ export interface TestimonialItem {
 
 export interface NewsArticle {
   id: string;
+  slug?: string;
+  slugCustom?: boolean;
   title: string;
   category: string;
   publishedAt: string;

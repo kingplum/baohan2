@@ -1,4 +1,5 @@
 import type { HotelCMSState, MediaItem, PageSeoConfig, SitePageId } from '../types/cms';
+import { findArticleByParam, getArticleSlug } from './slug.ts';
 
 export interface SeoPageMeta {
   key: SitePageId;
@@ -103,7 +104,14 @@ export function resolveSeoForPath(
   const normalizedPath = cleanPath === '/' ? '/' : cleanPath.replace(/\/+$/, '');
   const parts = normalizedPath.split('/').filter(Boolean);
   const head = parts[0] || '';
-  const rawSubId = parts[1] ? decodeURIComponent(parts[1]) : undefined;
+  let rawSubId: string | undefined;
+  if (parts[1]) {
+    try {
+      rawSubId = decodeURIComponent(parts[1]);
+    } catch {
+      rawSubId = parts[1];
+    }
+  }
 
   const siteName = cms.settings.brandName?.trim() || 'Bảo Hân Hotel';
   const defaultHeroImage = resolveMediaUrl(cms.mediaLibrary, cms.hero.mediaId);
@@ -153,10 +161,15 @@ export function resolveSeoForPath(
     }
   }
 
-  // News Detail page: /tin-tuc/:articleId
+  // News Detail page: /tin-tuc/:articleSlug (also matches legacy /tin-tuc/:articleId)
   if (head === 'tin-tuc' && rawSubId) {
-    const article = cms.newsArticles.find((a) => a.id === rawSubId);
+    const article = findArticleByParam(cms.newsArticles, rawSubId);
     if (article) {
+      const canonicalSlug = getArticleSlug(article);
+      const articleCanonicalPath = `/tin-tuc/${encodeURIComponent(canonicalSlug)}`;
+      const articleCanonicalUrl = cleanOrigin
+        ? `${cleanOrigin}${articleCanonicalPath}`
+        : articleCanonicalPath;
       const defaultTitle = `${article.title} · ${siteName}`;
       const defaultDesc =
         article.excerpt?.trim().slice(0, 160) ||
@@ -177,7 +190,7 @@ export function resolveSeoForPath(
         ogImage: toAbsoluteImageUrl(rawImage, cleanOrigin),
         ogType: 'article',
         siteName,
-        canonicalUrl,
+        canonicalUrl: articleCanonicalUrl,
       };
     }
   }

@@ -2,6 +2,7 @@ import { Globe, Image as ImageIcon, RotateCcw, Search, Share2, X } from 'lucide-
 import { useState } from 'react';
 import { HotelCMSState, PageSeoConfig, SitePageId } from '../types/cms';
 import { DEFAULT_PAGE_SEO, getPageSeoWithDefaults, SEO_PAGE_LIST } from '../utils/seo';
+import { getArticleSlug } from '../utils/slug';
 import { resolveMedia } from '../utils/storage';
 import { ResilientImage } from './ResilientImage';
 
@@ -126,7 +127,7 @@ export function PageSeoPanel({
       onNotify(`Đã đặt lại SEO tự động cho phòng ${activeRoom.name}.`);
     };
   } else if (scope === 'articles' && activeArticle) {
-    activePath = `/tin-tuc/${activeArticle.id}`;
+    activePath = `/tin-tuc/${getArticleSlug(activeArticle)}`;
     currentSeo = activeArticle.seo ?? {};
     defaultTitle = `${activeArticle.title} · ${siteName}`;
     defaultDesc =
@@ -284,7 +285,7 @@ export function PageSeoPanel({
           >
             {cmsState.newsArticles.map((art) => (
               <option key={art.id} value={art.id}>
-                {art.title} (/tin-tuc/{art.id})
+                {art.title} (/tin-tuc/{getArticleSlug(art)})
                 {art.seo?.title || art.seo?.description ? ' ★ Đã tùy chỉnh' : ''}
               </option>
             ))}

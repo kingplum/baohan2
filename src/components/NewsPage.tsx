@@ -6,6 +6,7 @@ import {
   resolveZoneBackgroundStyle,
 } from '../utils/backgroundStyle';
 import { useListPagination } from '../utils/pagination';
+import { findArticleByParam, getArticleSlug } from '../utils/slug';
 import { resolveMedia } from '../utils/storage';
 import { ListPaginationBar } from './ListPaginationBar';
 import { ResilientImage } from './ResilientImage';
@@ -39,7 +40,7 @@ export function NewsPage({
     });
 
   const selectedArticle = selectedArticleId
-    ? cmsState.newsArticles.find((a) => a.id === selectedArticleId)
+    ? findArticleByParam(cmsState.newsArticles, selectedArticleId)
     : undefined;
 
   if (selectedArticle) {
@@ -142,22 +143,25 @@ export function NewsPage({
                 BÀI VIẾT LIÊN QUAN
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                {otherArticles.map((art) => (
-                  <a
-                    key={art.id}
-                    href={`/tin-tuc/${art.id}`}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigatePage('news', art.id);
-                    }}
-                    className="bg-white border border-[#E2D3B8] p-4 hover:border-[#A47B48] transition-colors"
-                  >
-                    <span className="text-[11px] font-medium text-[#A47B48] uppercase">
-                      {art.category}
-                    </span>
-                    <h3 className="text-sm font-bold text-[#4A2E14] mt-1">{art.title}</h3>
-                  </a>
-                ))}
+                {otherArticles.map((art) => {
+                  const artSlug = getArticleSlug(art);
+                  return (
+                    <a
+                      key={art.id}
+                      href={`/tin-tuc/${artSlug}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigatePage('news', artSlug);
+                      }}
+                      className="bg-white border border-[#E2D3B8] p-4 hover:border-[#A47B48] transition-colors"
+                    >
+                      <span className="text-[11px] font-medium text-[#A47B48] uppercase">
+                        {art.category}
+                      </span>
+                      <h3 className="text-sm font-bold text-[#4A2E14] mt-1">{art.title}</h3>
+                    </a>
+                  );
+                })}
               </div>
             </div>
           )}
@@ -213,20 +217,28 @@ export function NewsPage({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {visibleArticles.map((article) => {
               const media = resolveMedia(cmsState.mediaLibrary, article.mediaId);
+              const articleSlug = getArticleSlug(article);
               return (
                 <article
                   key={article.id}
                   className="bg-white border border-[#E5D7C0] overflow-hidden flex flex-col justify-between shadow-sm"
                 >
                   <div>
-                    <div className="aspect-[16/10] overflow-hidden bg-[#E8DEC8]">
+                    <a
+                      href={`/tin-tuc/${articleSlug}`}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigatePage('news', articleSlug);
+                      }}
+                      className="block aspect-[16/10] overflow-hidden bg-[#E8DEC8]"
+                    >
                       <ResilientImage
                         src={media?.url}
                         alt={article.title}
                         fallbackTitle={article.category}
                         className="w-full h-full object-cover"
                       />
-                    </div>
+                    </a>
                     <div className="p-5">
                       <div className="flex items-center justify-between gap-2 text-[11px] text-[#A47B48] font-medium">
                         <span className="uppercase tracking-wider">{article.category}</span>
@@ -236,7 +248,16 @@ export function NewsPage({
                         </span>
                       </div>
                       <h3 className="text-base font-bold text-[#4A2E14] mt-2 leading-snug">
-                        {article.title}
+                        <a
+                          href={`/tin-tuc/${articleSlug}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            onNavigatePage('news', articleSlug);
+                          }}
+                          className="hover:text-[#A47B48] transition-colors"
+                        >
+                          {article.title}
+                        </a>
                       </h3>
                       <p className="text-xs text-[#5A4634] mt-2 leading-relaxed line-clamp-3">
                         {article.excerpt}
@@ -250,10 +271,10 @@ export function NewsPage({
                       {article.readTime}
                     </span>
                     <a
-                      href={`/tin-tuc/${article.id}`}
+                      href={`/tin-tuc/${articleSlug}`}
                       onClick={(e) => {
                         e.preventDefault();
-                        onNavigatePage('news', article.id);
+                        onNavigatePage('news', articleSlug);
                       }}
                       className="inline-flex items-center gap-1 text-xs font-semibold uppercase tracking-wider text-[#A47B48] hover:text-[#4A2E14] transition-colors"
                     >

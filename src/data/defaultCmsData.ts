@@ -710,6 +710,7 @@ export const DEFAULT_CMS_DATA: HotelCMSState = {
   newsArticles: [
     {
       id: 'news-1',
+      slug: 'khai-truong-co-so-bao-han-10-tai-hung-thang-mo-rong-he-thong-08-diem-dung-chan',
       title: 'Khai trương cơ sở Bảo Hân 10 tại Hùng Thắng, mở rộng hệ thống 08 điểm dừng chân',
       category: 'Tin hệ thống',
       publishedAt: '12/11/2026',
@@ -723,6 +724,7 @@ export const DEFAULT_CMS_DATA: HotelCMSState = {
     },
     {
       id: 'news-2',
+      slug: 'tron-goi-hoi-nghi-120-khach-tiec-doan-tai-nha-hang-com-ngon-bai-chay',
       title: 'Trọn gói Hội nghị 120 khách & Tiệc đoàn tại Nhà hàng Cơm Ngon Bãi Cháy',
       category: 'Sự kiện & Hội nghị',
       publishedAt: '28/10/2026',
@@ -736,6 +738,7 @@ export const DEFAULT_CMS_DATA: HotelCMSState = {
     },
     {
       id: 'news-3',
+      slug: 'goi-y-lich-trinh-2-ngay-1-dem-kham-pha-bai-chay-vinh-ha-long-tu-bao-han-hotel',
       title: 'Gợi ý lịch trình 2 ngày 1 đêm khám phá Bãi Cháy & Vịnh Hạ Long từ Bảo Hân Hotel',
       category: 'Điểm đến Hạ Long',
       publishedAt: '15/10/2026',

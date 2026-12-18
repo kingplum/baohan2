@@ -106,9 +106,66 @@
 
 ---
 
-## 7. Tài liệu Bàn giao đi kèm mọi Dự án
+## 7. Tổ chức Trang Cài đặt Admin theo 7 Tab con (Chuẩn quản trị gọn gàng)
+
+Thay vì gom tất cả cấu hình vào một trang cuộn dài, mục **Cài đặt (Giao diện, Ngôn ngữ & Sao lưu)** trong Admin phải được chia thành **7 tab con** ngay phía trên cùng (có icon và badge đếm trạng thái):
+
+1. **Màu sắc & Thương hiệu:**
+   - Chọn bộ màu mẫu (Theme Presets) và chỉnh **3 biến màu chính toàn trang** (*Màu chủ đạo*, *Màu nền sáng chính*, *Màu nền phụ xen kẽ*) để mọi vùng để chế độ *"Mặc định Admin"* tự động đồng bộ.
+   - Chỉnh tên thương hiệu, dòng phụ logo và dòng bản quyền Footer.
+2. **Nền từng Section *(hiển thị badge số vùng đang tùy biến)*:**
+   - Lọc theo nhóm (*Tất cả*, *Trang chủ*, *Header & Footer*, *Các trang con*, kể cả từng khối trong trang chi tiết).
+   - Mỗi vùng hỗ trợ đủ 4 chế độ: *Mặc định Admin*, *Màu đơn sắc `#Hex`*, *Chuyển sắc Gradient* (Linear / Radial / Conic, nhiều điểm màu, góc xoay, độ trong suốt), và *Hình nền* (chọn từ Thư viện Media/URL, chỉnh repeat, size, position, màu lớp phủ overlay và độ trong suốt `0%–100%`).
+3. **Phân trang & Load More:**
+   - Cấu hình riêng cho từng danh sách công khai trên website (ví dụ: Phòng/Sản phẩm, Thư viện ảnh, Tin tức, Đánh giá khách hàng).
+   - Cho phép chọn chế độ cho từng danh sách: **Phân trang số**, **Tải thêm (Load More)** hoặc **Hiện tất cả (Tắt)**, kèm số mục hiển thị mỗi lần.
+   - Tùy biến toàn bộ chữ hiển thị (*Trang trước*, *Trang sau*, *Xem thêm*, *Thu gọn*, mẫu thống kê với biến `{shown}`, `{total}`, `{page}`, `{totalPages}`, `{remaining}`).
+   - Tùy biến bảng **5 màu** (nền nút, chữ nút, viền nút, nền nút đang chọn, chữ nút đang chọn) ở mức mặc định chung và cho phép ghi đè riêng từng danh sách, kèm khung xem trước trực tiếp trong Admin.
+4. **SEO & Bot Index:**
+   - Chỉnh riêng `<title>`, `<meta name="description">`, `og:title`, `og:description`, `og:image` (chọn từ Media Library hoặc URL), Twitter Card và JSON-LD cho từng trang chính và từng trang chi tiết (phòng/sản phẩm/bài viết), có bộ đếm độ dài ký tự khuyến nghị và khung xem trước Google/Mạng xã hội.
+   - Đồng bộ cả phía trình duyệt lẫn **SSR HTML injection trong `server.ts`** (ở chế độ production) để Google/Facebook/Zalo crawler đọc được ngay thẻ meta gốc mà không cần chạy JavaScript.
+   - Công tắc **Bật / Tắt Bot Index** đồng bộ `/robots.txt`, header `X-Robots-Tag` và thẻ `<meta name="robots">`.
+5. **Đa ngôn ngữ *(hiển thị badge số ngôn ngữ đang bật)*:**
+   - Quản lý danh sách ngôn ngữ Google Translate không cần API key (theo đầy đủ quy tắc kỹ thuật ở Mục 3).
+6. **Email & SMTP *(hỗ trợ Gmail OAuth 2.0 giống WP Mail SMTP + SMTP truyền thống)*:**
+   - **Chế độ 1 — Google / Gmail OAuth 2.0 (Khuyên dùng, giống WP Mail SMTP):**
+     - Hiển thị sẵn đường dẫn **Authorized Redirect URI** (`/auth/gmail/callback`) kèm nút sao chép 1 click.
+     - Admin chỉ cần nhập **Client ID (App Key)** và **Client Secret (Secret Key)** từ Google Cloud rồi bấm nút **Lưu & Kết nối Gmail (Xin quyền gửi mail)** (mở popup Google OAuth với `state` dùng 1 lần gắn cookie `HttpOnly` chống CSRF).
+     - Gửi mail trực tiếp qua **Gmail REST API (HTTPS cổng 443)** — không cần tạo Gmail App Password và không bao giờ bị nhà cung cấp VPS chặn cổng SMTP (25/465/587).
+     - Có trạng thái hiển thị Gmail đang kết nối, nút đổi tài khoản và nút **Ngắt kết nối**.
+   - **Chế độ 2 — SMTP truyền thống (`nodemailer`):**
+     - Có cấu hình nhanh Gmail SSL 465 / TLS 587 hoặc máy chủ SMTP tên miền riêng (Host, Port, SSL/STARTTLS, Username, Password/App Password).
+   - **Bảo mật & Tích hợp thông báo đơn hàng/đặt phòng:**
+     - Lưu cấu hình email, mật khẩu SMTP, Client Secret và Refresh Token trong bảng riêng phía server (`*_smtp_config`, tách hoàn toàn khỏi `GET /api/cms`), tuyệt đối không trả mật khẩu/secret về trình duyệt.
+     - Gắn sẵn khung **Email nhận thông báo** ngay đầu tab quản lý đơn đặt phòng/liên hệ (nhập nhiều email cách nhau bởi dấu phẩy, công tắc bật/tắt nhận mail, công tắc gửi thêm email xác nhận tự động cho khách, nút chuyển nhanh sang tab cài đặt Gmail/SMTP) và nút **Gửi thử** để kiểm tra kết nối ngay.
+     - Mọi đơn đặt phòng gửi từ website luôn được lưu DB trước, sau đó gửi email thông báo bất đồng bộ (không làm lỗi/chậm trải nghiệm đặt phòng của khách nếu mạng/SMTP gặp sự cố) và escape toàn bộ dữ liệu khách trong HTML email.
+7. **Sao lưu & Khôi phục:**
+   - Xuất toàn bộ dữ liệu CMS ra tệp JSON, nhập lại tệp JSON, và khôi phục dữ liệu mặc định (có bước xác nhận tránh bấm nhầm).
+
+---
+
+## 8. Tối ưu Tốc độ Ảnh (`srcset` + WebP), Kéo-thả Sắp xếp & An toàn Deploy VPS
+
+- **Tự động tối ưu ảnh `srcset` cho Mobile (`sharp` + `/api/img`):**
+  - Tạo endpoint server `GET /api/img?src=<path>&w=<width>` có **disk cache** (`.data/img-cache/`) tự thu nhỏ ảnh theo các mốc chiều rộng cố định (`320, 480, 640, 800, 1024, 1280, 1600`) và tự chuyển sang **WebP** khi trình duyệt hỗ trợ (`Vary: Accept`, `Cache-Control: public, max-age=31536000, immutable`).
+  - Bảo mật endpoint ảnh: chỉ đọc đúng thư mục ảnh cục bộ cho phép (`/uploads/`, `/assets/`), kiểm tra `path.resolve` chống Path Traversal, không nhận URL ngoài để tránh SSRF.
+  - Component hiển thị ảnh chung (`ResilientImage`) tự động gắn `srcSet`, `sizes` theo bố cục, `decoding="async"`, `priority` (`loading="eager"` + `fetchPriority="high"`) cho ảnh Hero đầu trang, hỗ trợ cả ảnh nội bộ lẫn Unsplash/Pexels, và tự động fallback về ảnh gốc nếu URL tối ưu gặp lỗi.
+- **Kéo-thả sắp xếp thứ tự hiển thị (Drag & Drop):**
+  - Trong Admin (danh sách phòng/sản phẩm), hỗ trợ kéo-thả trực tiếp để đổi thứ tự hiển thị đồng bộ ngoài trang chủ và trang danh sách, kèm nút mũi tên lên/xuống nhanh và bộ lọc *Tất cả / Trang chủ*.
+- **An toàn khởi động & Deploy VPS (tránh lỗi 502 & `ERESOLVE`):**
+  - Các thư viện phía server không bắt buộc ngay lúc boot (`nodemailer`, `sharp`) nên dùng **nạp động (`await import(...)`)** để server không bao giờ bị sập 502 lúc khởi động kể cả khi trên host chưa kịp chạy `npm install`.
+  - Giữ phiên bản `esbuild` trong `package.json` khớp với `vite`/`tsx` để `npm install` chạy thẳng không báo xung đột peer dependency.
+  - Câu lệnh cập nhật chuẩn trên VPS luôn bao gồm `npm install`:
+    ```bash
+    git fetch origin main && git reset --hard origin/main && npm install && npm run build && pm2 restart <app-name> --update-env
+    ```
+
+---
+
+## 9. Tài liệu Bàn giao đi kèm mọi Dự án
 
 Mỗi dự án hoàn thiện cần xuất sẵn 3 tệp tài liệu ở thư mục gốc:
 1. **`README.md`** — Hướng dẫn cài đặt local, tạo Database MySQL trên CloudPanel, cấu hình `.env`, build & chạy PM2.
 2. **`HUONG_DAN_CHINH_SUA.md`** — Bản đồ chi tiết vị trí sửa CSS, font, màu sắc, bố cục JSX từng trang/component và hướng dẫn sử dụng đa ngôn ngữ/SEO trong CMS.
-3. **`LUU_Y_DU_AN_SAU.md`** — Tệp chuẩn mực kỹ thuật này để tái sử dụng cho các dự án kế tiếp.
+3. **`NOTES.md`** — Tệp chuẩn mực kỹ thuật này để tái sử dụng cho các dự án kế tiếp.
+

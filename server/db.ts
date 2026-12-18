@@ -12,6 +12,7 @@ import type {
   SmtpSettingsPublic,
   SmtpSettingsUpdatePayload,
 } from '../src/types/cms.ts';
+import { normalizeNewsArticles } from '../src/utils/slug.ts';
 
 export interface SmtpConfigStored {
   enabled: boolean;
@@ -361,10 +362,11 @@ export function normalizeCmsState(raw: Partial<HotelCMSState> | null | undefined
       Array.isArray(raw.testimonials) && raw.testimonials.length > 0
         ? raw.testimonials
         : DEFAULT_CMS_DATA.testimonials,
-    newsArticles:
+    newsArticles: normalizeNewsArticles(
       Array.isArray(raw.newsArticles) && raw.newsArticles.length > 0
         ? raw.newsArticles
-        : DEFAULT_CMS_DATA.newsArticles,
+        : DEFAULT_CMS_DATA.newsArticles
+    ),
     landmarks:
       Array.isArray(raw.landmarks) && raw.landmarks.length > 0
         ? raw.landmarks
